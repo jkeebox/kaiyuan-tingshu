@@ -1,0 +1,74 @@
+# 开元听书 · kaiyuan-tingshu
+
+自用的本地有声书库：**多库 / 增量扫描 / ID3 标签解析 / 断点续播 / 三套配色**，一个 Node 服务 + 一个单页播放器，没有外部依赖，不需要数据库服务。
+
+最初是给飞牛 fnOS 商店做的应用（fpk），这里放的是同一份代码的 **Docker 版**，任何有 Docker 的机器都能跑。
+
+## 一键跑起来
+
+```bash
+docker run -d --name kaiyuan-tingshu \
+  --restart unless-stopped \
+  -p 10800:10530 \
+  -v /vol1/1000/AudioBook:/media/audiobook \
+  -v kaiyuan-tingshu-data:/app/data \
+  -e TZ=Asia/Shanghai \
+  ghcr.io/jkeebox/kaiyuan-tingshu:latest
+```
+
+打开 `http://<你的NAS或服务器IP>:10800` 即可。首次启动会自动建库「有声书」，把音频文件丢进宿主机的 `/vol1/1000/AudioBook`，点「增量扫描」就出现在剧集目录里。
+
+支持格式：mp3 / flac / ogg / m4a / wav / opus / aac / ape / wma（容器内已装 ffmpeg，用于读取时长与内嵌标签）。
+
+## docker compose
+
+```yaml
+services:
+  kaiyuan-tingshu:
+    image: ghcr.io/jkeebox/kaiyuan-tingshu:latest
+    container_name: kaiyuan-tingshu
+    restart: unless-stopped
+    ports:
+      - "10800:10530"
+    environment:
+      TZ: Asia/Shanghai
+      KY_DEFAULT_LIB: /media/audiobook
+      KY_AUTO_SCAN: "1"
+    volumes:
+      - /vol1/1000/AudioBook:/media/audiobook
+      - kaiyuan-tingshu-data:/app/data
+
+volumes:
+  kaiyuan-tingshu-data:
+```
+
+## 环境变量
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PORT` | `10530` | 监听端口 |
+| `DATA_DIR` | `/app/data` | SQLite 库与配置目录（务必挂卷持久化） |
+| `KY_DEFAULT_LIB` | `/media/audiobook` | 默认媒体库根目录（容器内路径） |
+| `KY_AUTO_SCAN` | 空 | 设为 `1` 时启动后自动跑一次增量扫描 |
+| `KY_SOCKET` | 空 | 飞牛 fnOS 网关用的 unix socket 路径；普通 Docker 不用设 |
+| `KY_BASE` | 空 | 反代前缀，如 `/app/kaiyuan-tingshu`；挂在子路径下时设置 |
+| `KY_HOST_LIB` | 空 | 只在界面上显示给用户看的宿主机目录，如 `/vol1/1000/AudioBook` |
+| `KY_CFG_DIR` | `/app/cfg` | 应用内改目录时写入的覆盖配置目录 |
+
+## 目录与数据
+
+- 音频：你自己指定的宿主目录，挂到 `/media/audiobook`。
+- 库文件：`/app/data`（`library.db` 等），删掉它等于清空扫描记录，音频文件不受影响。
+
+## 自己构建
+
+```bash
+git clone https://github.com/jkeebox/kaiyuan-tingshu.git
+cd kaiyuan-tingshu
+docker build -t kaiyuan-tingshu:local .
+```
+
+## 说明
+
+- 本项目代码来自作者自用需求（上下班路上听书），接口很朴素：`/api/libraries`、`/api/tracks`、`/api/scan`、`/api/play-state` 等，详见 `src/server.mjs`。
+- 界面是单文件 `web/index.html`，无构建步骤、无 CDN 依赖，离线可用。

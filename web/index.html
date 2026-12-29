@@ -1,0 +1,1772 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B3532">
+<link rel="icon" href="data:,">
+<title>开元听书 · 有声书</title>
+<style>
+  /* ============ 主题变量：三套配色共用一套组件 ============ */
+  html[data-theme="a"] {
+    --bg:#F6F2EA; --paper:#FFFDF9; --surface:#FFFFFF; --surface-2:#FBF7EE;
+    --side:#1B3532; --side-2:#152B28; --side-text:#EFE9DC; --side-dim:rgba(239,233,220,.62);
+    --text:#22302C; --muted:#8A9186; --line:#E7E0D1; --line-soft:#F0EAD9;
+    --accent:#BE523B; --accent-ink:#FFF7F2; --accent-soft:#F5E3DC;
+    --gold:#C99A54; --green:#567D69; --chip:#F1ECE0; --ok-bg:#EAF1EA; --ok:#4E7458;
+    --hero1:#20403B; --hero2:#132724; --hero-text:#F4EFE2; --hero-dim:rgba(244,239,226,.72);
+    --shadow:0 8px 24px rgba(54,44,32,.07);
+  }
+  html[data-theme="b"] {
+    --bg:#0E1424; --paper:#171F33; --surface:#171F33; --surface-2:#131B2C;
+    --side:#0B1220; --side-2:#0B1220; --side-text:#E9EFFB; --side-dim:rgba(233,239,251,.55);
+    --text:#E9EFFB; --muted:#8FA0C4; --line:rgba(233,239,251,.1); --line-soft:rgba(233,239,251,.06);
+    --accent:#3FC7B4; --accent-ink:#04201D; --accent-soft:rgba(63,199,180,.15);
+    --gold:#BFA8FF; --green:#3FC7B4; --chip:rgba(233,239,251,.07); --ok-bg:rgba(63,199,180,.12); --ok:#5BD8C6;
+    --hero1:#172B4C; --hero2:#0E1730; --hero-text:#E9EFFB; --hero-dim:rgba(233,239,251,.66);
+    --shadow:0 10px 28px rgba(0,0,0,.4);
+  }
+  html[data-theme="c"] {
+    --bg:#F4F6F0; --paper:#FFFFFF; --surface:#FFFFFF; --surface-2:#FAFCF8;
+    --side:#E9EFE7; --side-2:#E1E9DE; --side-text:#2C4235; --side-dim:rgba(44,66,53,.6);
+    --text:#26332B; --muted:#8B968B; --line:#E3E9DF; --line-soft:#EFF3EA;
+    --accent:#C96843; --accent-ink:#FFF8F4; --accent-soft:#F7E7DF;
+    --gold:#B5CB8A; --green:#2C4235; --chip:#EFF3EA; --ok-bg:#EAF1E3; --ok:#4C6B4C;
+    --hero1:#2C4235; --hero2:#22352A; --hero-text:#F2F7EC; --hero-dim:rgba(242,247,236,.72);
+    --shadow:0 8px 24px rgba(44,66,53,.08);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif; }
+  button { font: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+  input, select { font: inherit; color: inherit; }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ============ 骨架 ============ */
+  .shell { display: grid; grid-template-columns: 224px minmax(0,1fr); height: 100dvh; }
+  .side {
+    background: linear-gradient(180deg, var(--side), var(--side-2));
+    color: var(--side-text); display: flex; flex-direction: column; gap: 18px;
+    padding: 22px 16px 16px; min-height: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 6px; }
+  .brand-badge {
+    width: 34px; height: 34px; border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-weight: 700; font-size: 13px; letter-spacing: 1px;
+    box-shadow: 0 2px 0 rgba(0,0,0,.18);
+  }
+  .brand-text b { display: block; font-size: 17px; letter-spacing: 1px; }
+  .brand-text span { display: block; font-size: 9px; letter-spacing: 1.6px; opacity: .55; margin-top: 2px; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav-label { font-size: 10px; letter-spacing: 2px; opacity: .45; padding: 6px 8px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px;
+    font-size: 13.5px; color: var(--side-dim); text-align: left; width: 100%; transition: background .15s, color .15s;
+  }
+  .nav-item .ic { width: 16px; text-align: center; opacity: .8; font-size: 13px; }
+  .nav-item .cnt { margin-left: auto; font-size: 11px; opacity: .62; }
+  .nav-item:hover { background: rgba(255,255,255,.06); color: var(--side-text); }
+  .nav-item.on { background: rgba(255,255,255,.1); color: var(--side-text); box-shadow: inset 2px 0 0 var(--gold); }
+  .side-lib {
+    background: rgba(255,255,255,.055); border: 1px solid rgba(255,255,255,.08);
+    border-radius: 11px; padding: 12px;
+  }
+  .side-lib h4 { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .side-lib .path { font-size: 10.5px; opacity: .55; word-break: break-all; }
+  .side-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 10px; }
+  .side-stats div { text-align: center; }
+  .side-stats b { display: block; font-size: 15px; font-weight: 600; }
+  .side-stats span { font-size: 9.5px; opacity: .55; }
+  .side-foot { margin-top: auto; font-size: 10.5px; opacity: .5; line-height: 1.7; }
+  .side-foot .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); margin-right: 5px; }
+.side-foot .author { margin-top: 5px; font-size: 9.5px; opacity: .85; letter-spacing: .2px; }
+
+  .mainwrap { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .topbar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 14px;
+    padding: 16px 22px 12px; border-bottom: 1px solid var(--line-soft);
+  }
+  .crumb { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .crumb b { color: var(--text); font-weight: 600; }
+  .crumb .sep { opacity: .4; }
+  .crumb .tail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+  .search {
+    display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 9px; padding: 7px 11px; min-width: 210px;
+  }
+  .search input { border: none; outline: none; background: none; width: 100%; font-size: 12.5px; }
+  .search .k { font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  .pill { font-size: 11px; padding: 4px 10px; border-radius: 20px; background: var(--ok-bg); color: var(--ok); white-space: nowrap; }
+  .pill.off { background: var(--accent-soft); color: var(--accent); }
+  .theme-dots { display: flex; gap: 5px; }
+  .theme-dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid transparent; box-shadow: 0 0 0 1px var(--line); }
+  .theme-dot.on { border-color: var(--text); }
+  .theme-dot[data-theme-btn="a"] { background: linear-gradient(135deg,#F6F2EA 50%, #1B3532 50%); }
+  .theme-dot[data-theme-btn="b"] { background: linear-gradient(135deg,#3FC7B4 50%, #0E1424 50%); }
+  .theme-dot[data-theme-btn="c"] { background: linear-gradient(135deg,#B5CB8A 50%, #C96843 50%); }
+
+  .content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px 22px 22px; }
+  .cols { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 16px; align-items: start; }
+  .col-left, .col-right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  /* ============ 继续收听 hero ============ */
+  .hero {
+    position: relative; overflow: hidden; border-radius: 15px; color: var(--hero-text);
+    background: radial-gradient(120% 140% at 15% 0%, var(--hero1), var(--hero2) 70%);
+    padding: 18px; display: grid; grid-template-columns: auto minmax(0,1fr) 176px; gap: 16px;
+    box-shadow: var(--shadow);
+  }
+  .hero::after {
+    content: ""; position: absolute; right: 12%; top: -40px; width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.07), transparent 65%); pointer-events: none;
+  }
+  .cover {
+    width: 92px; height: 122px; border-radius: 5px; flex: 0 0 auto; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #2A4A44, #16302C 55%, #0F2521);
+    box-shadow: 0 8px 18px rgba(0,0,0,.32), inset 0 0 0 1px rgba(201,154,84,.45);
+    display: grid; place-items: center;
+  }
+  html[data-theme="b"] .cover { background: linear-gradient(160deg,#22406B,#0F1A33 60%,#0B1428); }
+  html[data-theme="c"] .cover { background: linear-gradient(160deg,#3A5744,#2C4235 55%,#213226); }
+  .cover .moon {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    width: 30px; height: 30px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 32%, #E7D6A8, #C99A54 62%, #A97C3C);
+    box-shadow: 0 0 22px rgba(201,154,84,.5);
+  }
+  html[data-theme="b"] .cover .moon { background: radial-gradient(circle at 35% 32%, #DDE6FF, #BFA8FF 60%, #8E7BD6); box-shadow: 0 0 22px rgba(191,168,255,.45); }
+  html[data-theme="c"] .cover .moon { background: radial-gradient(circle at 35% 32%, #EAF2DA, #B5CB8A 62%, #93AB6A); box-shadow: 0 0 22px rgba(181,203,138,.45); }
+  .cover .vt {
+    position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+    writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap;
+    font-size: 11px; letter-spacing: 3px; line-height: 1;
+    font-family: "Songti SC", "Noto Serif SC", serif; color: rgba(255,255,255,.9);
+  }
+  .cover .en { position: absolute; bottom: 9px; left: 0; right: 0; text-align: center; font-size: 6px; letter-spacing: 1.1px; color: rgba(255,255,255,.5); }
+  .hero-main { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+  .eyebrow { font-size: 9.5px; letter-spacing: 2.2px; color: var(--hero-dim); display: flex; align-items: center; gap: 8px; }
+  .eyebrow i { display: inline-block; width: 14px; height: 1px; background: var(--gold); }
+  .hero-title { font-size: 24px; margin: 0; font-weight: 600; letter-spacing: .5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-meta { font-size: 11.5px; color: var(--hero-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hero-prog { margin-top: 2px; }
+  .hero-prog .track { height: 3px; border-radius: 3px; background: rgba(255,255,255,.16); position: relative; }
+  .hero-prog .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gold); border-radius: 3px; }
+  .hero-prog .knob { position: absolute; top: 50%; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); transform: translate(-50%,-50%); left: 0; box-shadow: 0 0 0 3px rgba(201,154,84,.2); }
+  .hero-prog .lab { display: flex; justify-content: space-between; font-size: 10px; color: var(--hero-dim); margin-top: 5px; }
+  .hero-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+  .btn { border-radius: 8px; font-size: 12.5px; padding: 8px 15px; display: inline-flex; align-items: center; gap: 6px; transition: .15s; }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-ghost { border: 1px solid rgba(255,255,255,.22); color: var(--hero-text); }
+  .btn-ghost:hover { background: rgba(255,255,255,.08); }
+  .btn-line { border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  .btn-line:hover { border-color: var(--muted); }
+  .btn-dark { background: var(--side); color: var(--side-text); }
+  .btn-sm { padding: 6px 11px; font-size: 11.5px; border-radius: 7px; }
+  .hero-prefs {
+    border-left: 1px solid rgba(255,255,255,.12); padding-left: 14px;
+    display: flex; flex-direction: column; gap: 8px; font-size: 11.5px; align-self: center;
+  }
+  .hero-prefs h5 { margin: 0 0 2px; font-size: 11px; color: var(--gold); letter-spacing: .5px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .stepper { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .stepper .lbl { color: var(--hero-dim); }
+  .stepper .ctl { display: flex; align-items: center; gap: 4px; }
+  .stepper button { width: 20px; height: 20px; border-radius: 5px; border: 1px solid rgba(255,255,255,.2); color: var(--hero-text); font-size: 12px; line-height: 1; display: grid; place-items: center; }
+  .stepper input {
+    width: 30px; text-align: center; background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 5px; color: var(--hero-text); font-size: 11.5px; padding: 2px 0;
+  }
+  .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper .unit { color: var(--hero-dim); font-size: 10px; }
+  .sleep-btn {
+    margin-top: 4px; border: 1px solid rgba(201,154,84,.46); color: var(--gold); border-radius: 7px;
+    padding: 6px 9px; font-size: 11px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .sleep-btn.on { background: rgba(201,154,84,.18); }
+
+  /* ============ 列表卡 ============ */
+  .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; box-shadow: var(--shadow); }
+  .panel-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); flex-wrap: wrap; }
+  .panel-head h3 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .chip { font-size: 10.5px; padding: 2px 7px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  .filters { margin-left: auto; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+  .fchip { font-size: 11px; padding: 4px 9px; border-radius: 12px; color: var(--muted); border: 1px solid transparent; }
+  .fchip.on { background: var(--accent-soft); color: var(--accent); }
+  .fchip:hover { color: var(--text); }
+  .fsel { font-size: 11px; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); }
+
+  .list { display: flex; flex-direction: column; }
+  .lhead, .lrow { display: grid; grid-template-columns: 46px minmax(0,1fr) 66px 76px; align-items: center; gap: 8px; padding: 0 14px; }
+  .lhead { font-size: 10.5px; color: var(--muted); letter-spacing: .5px; padding-top: 9px; padding-bottom: 7px; border-bottom: 1px solid var(--line-soft); }
+  .lrow { height: 38px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; cursor: pointer; position: relative; }
+  .lhead > :nth-child(3), .lrow > :nth-child(3) { text-align: right; }
+  .lhead > :nth-child(4), .lrow > :nth-child(4) { text-align: right; }
+  .lrow:hover { background: var(--surface-2); }
+  .lrow .idx { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .lrow .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .dur { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .lrow .st { justify-self: end; font-size: 10.5px; padding: 2px 7px; border-radius: 9px; background: var(--ok-bg); color: var(--ok); }
+  .lrow .st.miss { background: var(--accent-soft); color: var(--accent); }
+  .lrow.now { background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+  .lrow.now .idx { color: var(--accent); font-weight: 600; }
+  .lrow.now .st { background: var(--accent-soft); color: var(--accent); }
+  .lfoot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+  .pager { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .pager button { min-width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); font-size: 11.5px; padding: 0 6px; }
+  .pager button.on { background: var(--side); color: var(--side-text); border-color: var(--side); }
+  .pager button:disabled { opacity: .4; }
+
+  /* ============ 右侧栏 ============ */
+  .rpanel-head { display: flex; align-items: center; gap: 7px; padding: 12px 14px 8px; font-size: 12.5px; font-weight: 600; }
+  .rpanel-head .chip { margin-left: auto; }
+  .lib-tile { margin: 0 14px 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface-2); }
+  .lib-tile .top { display: flex; align-items: center; gap: 8px; }
+  .lib-ic { width: 22px; height: 22px; border-radius: 6px; background: var(--chip); display: grid; place-items: center; font-size: 11px; color: var(--green); }
+  .lib-tile .nm { font-size: 12.5px; font-weight: 600; }
+  .lib-tile .pt { font-size: 10px; color: var(--muted); word-break: break-all; }
+  .lib-tile .nums { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 9px; }
+  .lib-tile .nums div { background: var(--paper); border: 1px solid var(--line-soft); border-radius: 8px; padding: 6px 0; text-align: center; }
+  .lib-tile .nums b { display: block; font-size: 14px; font-weight: 600; }
+  .lib-tile .nums span { font-size: 9px; color: var(--muted); }
+  .addform { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .addform input { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 11.5px; background: var(--surface); outline: none; }
+  .addform input:focus { border-color: var(--accent); }
+  .addform .row2 { display: flex; gap: 6px; }
+  .addform .row2 input { flex: 1; }
+  .hintline { padding: 0 14px 12px; font-size: 9.5px; color: var(--muted); line-height: 1.6; }
+
+  .scanbody { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 9px; }
+  .scanbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .scanbtns .wide { grid-column: 1 / -1; }
+  .scanbtns button { justify-content: center; }
+  .scan-sum { background: var(--ok-bg); color: var(--ok); font-size: 10.5px; border-radius: 7px; padding: 6px 8px; display: flex; align-items: center; gap: 5px; }
+  .jobs { display: flex; flex-direction: column; gap: 7px; }
+  .job { display: flex; gap: 8px; align-items: flex-start; font-size: 10.5px; }
+  .job .id { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .job .m { min-width: 0; flex: 1; }
+  .job .m b { display: block; font-size: 10.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .m span { color: var(--muted); font-size: 9.5px; }
+  .job .badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: var(--chip); color: var(--muted); }
+  .job .badge.done { background: var(--ok-bg); color: var(--ok); }
+  .job .badge.run { background: var(--accent-soft); color: var(--accent); }
+
+  /* ============ 播放条 ============ */
+  .playerbar {
+    flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--paper);
+    padding: 9px 18px; display: grid; grid-template-columns: 220px auto minmax(0,1fr) auto; gap: 14px; align-items: center;
+  }
+  .pb-now { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: pointer; }
+  .pb-cover { width: 34px; height: 42px; border-radius: 4px; flex: 0 0 auto; position: relative; overflow: hidden;
+    background: linear-gradient(160deg,#2A4A44,#16302C); box-shadow: inset 0 0 0 1px rgba(201,154,84,.4); display: grid; place-items: center; }
+  .pb-cover .moon { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); opacity: .9; }
+  .pb-now .tx { min-width: 0; }
+  .pb-now b { display: block; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-now span { display: block; font-size: 9.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pb-ctrl { display: flex; align-items: center; gap: 6px; }
+  .pb-btn { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--muted); border: 1px solid var(--line); }
+  .pb-btn:hover { color: var(--text); }
+  .pb-play { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-size: 15px; box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 32%, transparent); }
+  .pb-pick { height: 26px; padding: 0 9px; border-radius: 13px; border: 1px solid var(--line); color: var(--muted); font-size: 10.5px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .pb-pick:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .pb-pick b { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pb-seek { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .pb-seek .t { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 34px; }
+  .pb-seek .t.r { text-align: right; }
+  .range { flex: 1 1 auto; min-width: 40px; -webkit-appearance: none; appearance: none; height: 3px; border-radius: 3px; background: var(--line); outline: none; }
+  .range::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--accent); cursor: pointer; }
+  .pb-extra { display: flex; align-items: center; gap: 12px; font-size: 10.5px; color: var(--muted); }
+  .pb-skip { display: flex; align-items: center; gap: 4px; }
+  .pb-skip .ctl { display: flex; align-items: center; gap: 3px; }
+  .pb-skip button { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--line); font-size: 11px; line-height: 1; display: grid; place-items: center; }
+  .pb-skip input { width: 26px; text-align: center; border: 1px solid var(--line); border-radius: 4px; font-size: 10.5px; padding: 1px 0; background: var(--surface); }
+  .pb-extra .sleep-btn { border-color: var(--line); color: var(--muted); margin: 0; padding: 4px 8px; font-size: 10.5px; }
+  .pb-extra .sleep-btn.on { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+
+  /* 提示 */
+  .toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translate(-50%, 10px); background: var(--side);
+    color: var(--side-text); font-size: 12px; padding: 8px 14px; border-radius: 9px; opacity: 0; pointer-events: none;
+    transition: .22s; z-index: 100; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 选集面板（底部抽屉，手机优先，桌面居中同宽） */
+  .sheet { position: fixed; inset: 0; z-index: 90; display: none; }
+  .sheet.on { display: block; }
+  .sheet .mask { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+  .sheet .body {
+    position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(540px, 100%);
+    max-height: 82vh; display: flex; flex-direction: column; gap: 10px;
+    background: var(--paper); color: var(--text); border-radius: 16px 16px 0 0; padding: 14px 14px 16px;
+    box-shadow: 0 -14px 44px rgba(0,0,0,.3); animation: sheetup .18s ease-out;
+  }
+  @keyframes sheetup { from { transform: translate(-50%, 22px); } to { transform: translate(-50%, 0); } }
+  .sheet .head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+  .sheet .head .sub { font-size: 10.5px; color: var(--muted); font-weight: 400; }
+  .sheet .head .dir { margin-left: auto; font-size: 11px; color: var(--accent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 9px; }
+  .sheet .head .x { font-size: 15px; color: var(--muted); padding: 2px 4px; }
+  .ep-jump { display: flex; align-items: center; gap: 8px; }
+  .ep-jump .field {
+    flex: 1 1 auto; display: flex; align-items: center; gap: 7px; min-width: 0;
+    border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: var(--surface);
+  }
+  .ep-jump .field span { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .ep-jump .field input {
+    width: 68px; border: 0; background: transparent; color: var(--text); outline: none;
+    font-size: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums;
+  }
+  .ep-jump .go {
+    flex: 0 0 auto; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px;
+    padding: 9px 16px; font-size: 12.5px; font-weight: 600;
+  }
+  .ep-chips { display: flex; gap: 6px; }
+  .ep-chips button {
+    flex: 1 1 0; border: 1px solid var(--line); border-radius: 9px; padding: 8px 0; font-size: 12px;
+    color: var(--text); background: var(--surface); font-variant-numeric: tabular-nums;
+  }
+  .ep-chips button:active { background: var(--accent-soft); }
+  .ep-list { overflow-y: auto; -webkit-overflow-scrolling: touch; border-top: 1px solid var(--line-soft); }
+  .ep-list .erow {
+    display: grid; grid-template-columns: 50px minmax(0,1fr) auto; gap: 8px; align-items: center;
+    padding: 10px 4px; border-bottom: 1px solid var(--line-soft); font-size: 12px;
+  }
+  .ep-list .erow.now { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .ep-list .erow .no { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ep-list .erow.now .no { color: var(--accent); font-weight: 600; }
+  .ep-list .erow .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ep-list .erow .du { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .im-pick {
+    width: min(440px, 100%); display: flex; align-items: center; justify-content: center; gap: 7px;
+    border: 1px solid rgba(255,255,255,.2); border-radius: 10px; padding: 8px 12px;
+    font-size: 12px; color: var(--hero-text); background: rgba(255,255,255,.07);
+  }
+  .im-pick b { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ============ 沉浸播放页 ============ */
+  .immersive {
+    position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column;
+    background: radial-gradient(120% 90% at 50% 0%, var(--hero1), var(--hero2) 60%, var(--side-2));
+    color: var(--hero-text); padding: 14px 18px 18px;
+  }
+  .immersive.on { display: flex; }
+  .im-top { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--hero-dim); }
+  .im-top button { font-size: 17px; color: var(--hero-text); }
+  .im-top .r { margin-left: auto; display: flex; gap: 10px; }
+  .im-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 8px; overflow-y: auto; }
+  .im-cover {
+    width: min(240px, 52vh); aspect-ratio: 3/4; border-radius: 7px; position: relative; overflow: hidden;
+    background: linear-gradient(160deg,#2A4A44,#16302C 55%,#0F2521);
+    box-shadow: 0 18px 44px rgba(0,0,0,.45), inset 0 0 0 1px rgba(201,154,84,.5);
+    display: grid; place-items: center; flex: 0 0 auto;
+  }
+  html[data-theme="b"] .im-cover { background: linear-gradient(160deg,#22406B,#0F1A33 60%,#0B1428); }
+  html[data-theme="c"] .im-cover { background: linear-gradient(160deg,#3A5744,#2C4235 55%,#213226); }
+  .im-cover .moon { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); width: 56px; height: 56px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 32%, #E7D6A8, #C99A54 62%, #A97C3C); box-shadow: 0 0 46px rgba(201,154,84,.45); }
+  html[data-theme="b"] .im-cover .moon { background: radial-gradient(circle at 35% 32%, #DDE6FF, #BFA8FF 60%, #8E7BD6); box-shadow: 0 0 46px rgba(191,168,255,.4); }
+  html[data-theme="c"] .im-cover .moon { background: radial-gradient(circle at 35% 32%, #EAF2DA, #B5CB8A 62%, #93AB6A); }
+  .im-cover .vt { position: absolute; top: 40%; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font-family: "Songti SC","Noto Serif SC",serif;
+    font-size: 26px; letter-spacing: 9px; color: rgba(255,255,255,.92); }
+  .im-cover .en { position: absolute; bottom: 14px; font-size: 7px; letter-spacing: 2px; color: rgba(255,255,255,.5); }
+  .im-cover::before { content:""; position:absolute; inset:10px; border:1px solid rgba(201,154,84,.4); border-radius:3px; }
+  .im-title { text-align: center; }
+  .im-title h2 { margin: 0 0 4px; font-size: 19px; font-weight: 600; letter-spacing: .5px; }
+  .im-title p { margin: 0; font-size: 11px; color: var(--hero-dim); }
+  .im-seek { width: min(440px, 100%); }
+  .im-seek .track { position: relative; height: 3px; background: rgba(255,255,255,.16); border-radius: 3px; }
+  .im-seek .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--gold); border-radius: 3px; }
+  .im-seek .knob { position: absolute; top: 50%; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); transform: translate(-50%,-50%); }
+  .im-seek input { position: absolute; inset: -9px 0; width: 100%; opacity: 0; cursor: pointer; }
+  .im-seek .lab { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--hero-dim); margin-top: 7px; }
+  .im-ctrl { display: flex; align-items: center; gap: 22px; }
+  .im-ctrl button { color: var(--hero-text); font-size: 19px; }
+  .im-play { width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: var(--accent-ink) !important; display: grid; place-items: center; font-size: 20px !important;
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .im-prefs {
+    width: min(440px, 100%); border: 1px solid rgba(255,255,255,.12); border-radius: 11px;
+    background: rgba(0,0,0,.16); padding: 11px 12px; display: flex; flex-direction: column; gap: 9px; font-size: 11.5px;
+  }
+  .im-prefs h5 { margin: 0; font-size: 10.5px; color: var(--gold); font-weight: 500; letter-spacing: .6px; display: flex; align-items: center; gap: 6px; }
+  .im-prefs .stepper .lbl { color: var(--hero-dim); }
+  .im-prefs .saveflag { margin-left: auto; font-size: 9.5px; color: var(--hero-dim); }
+  .im-prefs .sleep-btn { margin-top: 2px; }
+
+  /* ============ 设置页 ============ */
+  .col-settings { display: flex; flex-direction: column; }
+  .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-content: start; }
+  .set-foot {
+    margin-top: auto; padding: 14px 2px 4px; border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 10.5px; color: var(--muted); letter-spacing: .3px;
+  }
+  .set-foot .who { display: inline-flex; align-items: center; gap: 6px; }
+  .set-foot .coin { width: 14px; height: 14px; border-radius: 4px; flex: 0 0 auto; }
+  .set-foot .ver { opacity: .75; font-size: 10px; white-space: nowrap; }
+  .card-block { background: var(--paper); border: 1px solid var(--line); border-radius: 13px; padding: 14px; box-shadow: var(--shadow); }
+  .card-block h3 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .card-block .sub { font-size: 10.5px; color: var(--muted); line-height: 1.7; margin: 0 0 10px; }
+  .themes { display: flex; flex-direction: column; gap: 8px; }
+  .theme-card {
+    display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 10px; text-align: left; width: 100%; background: var(--surface);
+  }
+  .theme-card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .theme-card .sw { display: flex; gap: 3px; }
+  .theme-card .sw i { width: 12px; height: 26px; border-radius: 3px; display: block; }
+  .theme-card .tx { flex: 1 1 auto; min-width: 0; }
+  .theme-card .tx b { display: block; font-size: 12.5px; }
+  .theme-card .tx span { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .theme-card .tag { flex: 0 0 auto; margin-left: 8px; font-size: 9px; padding: 2px 6px; border-radius: 8px; background: var(--chip); color: var(--muted); white-space: nowrap; }
+  .theme-card.on .tag { background: var(--accent-soft); color: var(--accent); }
+  .kv { display: flex; justify-content: space-between; font-size: 11.5px; padding: 6px 0; border-bottom: 1px dashed var(--line-soft); }
+  .kv:last-child { border-bottom: none; }
+  .kv b { font-weight: 500; }
+.authorline { margin-top: 10px; font-size: 10px; color: var(--muted); text-align: center; letter-spacing: .3px; }
+  .prefrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; font-size: 12px; }
+  .prefrow .ctl { display: flex; align-items: center; gap: 5px; }
+  .prefrow .ctl button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; }
+  .prefrow .ctl input { width: 40px; text-align: center; border: 1px solid var(--line); border-radius: 6px; padding: 3px 0; font-size: 12px; background: var(--surface); }
+
+  /* ============ 移动端 ============ */
+  .tabbar { display: none; }
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .side { display: none; }
+    .topbar { padding: 12px 14px 10px; gap: 8px; }
+    .search { min-width: 0; flex: 1; }
+    .theme-dots { display: none; }
+    .content { padding: 12px 12px 16px; }
+    .cols { display: block; }
+    .col-right { display: none; }
+    .col-left { gap: 12px; }
+    body[data-tab="lib"] .col-left { display: none; }
+    body[data-tab="lib"] .col-right { display: flex; }
+    body[data-tab="set"] .col-left, body[data-tab="set"] .col-right { display: none; }
+    .col-settings { display: none; }
+    body[data-tab="set"] .col-settings { display: flex; }
+    .settings-grid { grid-template-columns: 1fr; gap: 12px; }
+    .hero { grid-template-columns: auto minmax(0,1fr); padding: 13px; gap: 12px; border-radius: 13px; }
+    .hero-prefs { display: none; }
+    .cover { width: 74px; height: 98px; }
+    .cover .vt { font-size: 10px; letter-spacing: 3px; top: 34px; }
+    .cover .moon { width: 24px; height: 24px; top: 12px; }
+    .hero-title { font-size: 18px; }
+    .hero-meta { font-size: 10.5px; }
+    .lhead { display: none; }
+    .lrow { grid-template-columns: minmax(0,1fr) auto auto; padding: 0 12px; height: 44px; gap: 7px; }
+    .lrow .idx { display: none; }
+    .lrow .dur { display: block; font-size: 10.5px; }
+    .lrow .st { font-size: 9.5px; }
+    .playerbar {
+      grid-template-columns: minmax(0,1fr) auto; gap: 8px; padding: 8px 12px;
+      padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    }
+    .pb-now b { font-size: 12.5px; }
+    .pb-seek, .pb-extra { display: none; }
+    .pb-pick { display: none; }
+    .pb-ctrl { gap: 10px; }
+    .pb-btn { border: none; width: 30px; height: 30px; }
+    .pb-play { width: 40px; height: 40px; }
+    .tabbar {
+      display: flex; flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--paper);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .tabbar button {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 6px;
+      font-size: 10px; color: var(--muted);
+    }
+    .tabbar button .i { font-size: 15px; line-height: 1; }
+    .tabbar button.on { color: var(--accent); }
+    .theme-dots.mobile { display: flex; }
+  }
+  @media (max-width: 420px) {
+    .hero-actions .btn { padding: 7px 11px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body data-tab="listen">
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-badge serif">開元</div>
+      <div class="brand-text">
+        <b class="serif">开元听书</b>
+        <span>KAIYUAN AUDIOBOOKS</span>
+      </div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">聆听与管理</div>
+      <button class="nav-item on" data-nav="listen"><span class="ic">♪</span>正在收听<span class="cnt" id="nav-pos">—</span></button>
+      <button class="nav-item" data-nav="list"><span class="ic">☰</span>全部剧集<span class="cnt" id="nav-total">—</span></button>
+      <button class="nav-item" data-nav="lib"><span class="ic">▤</span>媒体库<span class="cnt" id="nav-libs">—</span></button>
+      <button class="nav-item" data-nav="scan"><span class="ic">⤿</span>扫描与校验</button>
+    </nav>
+    <div class="side-lib" id="side-lib">
+      <h4>▤ <span id="side-lib-name">有声书</span></h4>
+      <div class="path" id="side-lib-path">__KY_HINT__</div>
+      <div class="side-stats">
+        <div><b id="side-ok">—</b><span>有效</span></div>
+        <div><b id="side-miss">—</b><span>失效</span></div>
+        <div><b id="side-all">—</b><span>总计</span></div>
+      </div>
+    </div>
+    <div class="side-foot">
+      <div><span class="dot"></span><span id="side-net">NAS 已连接</span> · 离线缓存可播</div>
+      <div>一卷在手 · 静听千年</div>
+      <div class="author">作者：jkeebox@qq.com，欢迎提交BUG</div>
+    </div>
+  </aside>
+
+  <div class="mainwrap">
+    <div class="topbar">
+      <div class="crumb">
+        <b id="crumb-lib">有声书</b><span class="sep">/</span>
+        <span class="tail" id="crumb-tail">剧集目录 · 断点续播至第 — 集</span>
+      </div>
+      <div class="top-right">
+        <label class="search">
+          <span class="muted">⌕</span>
+          <input id="filter-q" placeholder="搜索文件名，如 0110">
+          <span class="k">/</span>
+        </label>
+        <div class="theme-dots">
+          <button class="theme-dot" data-theme-btn="a" title="宣纸墨韵"></button>
+          <button class="theme-dot" data-theme-btn="b" title="夜航靛蓝"></button>
+          <button class="theme-dot" data-theme-btn="c" title="抹茶奶油"></button>
+        </div>
+        <span class="pill" id="net">在线</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="cols">
+        <section class="col-left">
+          <div class="hero">
+            <div class="cover">
+              <div class="moon"></div>
+              <div class="vt serif">開元聽書</div>
+              <div class="en">KAIYUAN AUDIOBOOKS</div>
+            </div>
+            <div class="hero-main">
+              <div class="eyebrow"><i></i>继续收听 · CONTINUE LISTENING</div>
+              <h1 class="hero-title serif" id="hero-title">还没有收听记录</h1>
+              <div class="hero-meta" id="hero-meta">选一集开始，断点会自动记在本机 NAS</div>
+              <div class="hero-prog">
+                <div class="track"><div class="fill" id="hero-fill"></div><div class="knob" id="hero-knob"></div></div>
+                <div class="lab"><span id="hero-cur">--:--</span><span id="hero-resume">断点续播</span></div>
+              </div>
+              <div class="hero-actions">
+                <button class="btn btn-primary" id="hero-continue">▸ 继续播放</button>
+                <button class="btn btn-ghost" id="hero-goto">☰ 查看剧集目录</button>
+              </div>
+            </div>
+            <div class="hero-prefs">
+              <h5>♬ 听书偏好 · 对整库生效</h5>
+              <div class="stepper">
+                <span class="lbl">片头跳过</span>
+                <span class="ctl">
+                  <button data-skip="start" data-dir="-1">−</button>
+                  <input id="skip-start" type="number" min="0" step="1" value="0">
+                  <button data-skip="start" data-dir="1">+</button>
+                  <span class="unit">秒</span>
+                </span>
+              </div>
+              <div class="stepper">
+                <span class="lbl">片尾跳过</span>
+                <span class="ctl">
+                  <button data-skip="end" data-dir="-1">−</button>
+                  <input id="skip-end" type="number" min="0" step="1" value="0">
+                  <button data-skip="end" data-dir="1">+</button>
+                  <span class="unit">秒</span>
+                </span>
+              </div>
+              <button class="sleep-btn" id="btn-sleeper">⏱ 定时关闭 · 10–60 分钟循环</button>
+            </div>
+          </div>
+
+          <div class="panel" id="list-panel">
+            <div class="panel-head">
+              <h3 class="serif">剧集目录 <span class="chip" id="track-count">共 — 集</span></h3>
+              <div class="filters">
+                <button class="fchip on" data-status="active">有效 <span id="chip-ok">—</span></button>
+                <button class="fchip" data-status="missing">失效 <span id="chip-miss">—</span></button>
+                <button class="fchip" data-status="soft_deleted">已删除 <span id="chip-del">—</span></button>
+                <select class="fsel" id="filter-lib"><option value="">全部库</option></select>
+              </div>
+            </div>
+            <div class="lhead"><span>#</span><span>文件名</span><span>时长</span><span>状态</span></div>
+            <div class="list" id="tracks"></div>
+            <div class="lfoot">
+              <span id="list-summary">按文件名自然排序</span>
+              <div class="pager" id="pager"></div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="col-right">
+          <div class="panel">
+            <div class="rpanel-head">▤ 媒体库 <span class="chip" id="lib-count">— 个库</span></div>
+            <div id="libs"></div>
+            <div class="addform">
+              <input id="lib-name" placeholder="库名，如有声书">
+              <div class="row2">
+                <input id="lib-path" placeholder="路径，如 /media/audiobook 或其子目录">
+                <button class="btn btn-primary btn-sm" id="lib-add">+ 添加库</button>
+              </div>
+            </div>
+            <div class="hintline">支持 mp3 · flac · ogg · m4a · wav · opus · aac · ape · wma</div>
+          </div>
+
+          <div class="panel" id="scan-panel">
+            <div class="rpanel-head">⤿ 扫描与校验 <span class="chip" id="job-count">— 条任务</span></div>
+            <div class="scanbody">
+              <div class="scanbtns">
+                <button class="btn btn-dark btn-sm wide" id="scan-incremental">↻ 增量扫描</button>
+                <button class="btn btn-line btn-sm" id="scan-verify">✓ 一致性校验</button>
+                <button class="btn btn-line btn-sm" id="scan-full">⇄ 全量扫描</button>
+                <button class="btn btn-line btn-sm" id="scan-meta">♪ 标签解析</button>
+                <button class="btn btn-line btn-sm" id="scan-clean">✧ 清洗标题</button>
+              </div>
+              <div class="scan-sum" id="scan-result">上次：等待扫描</div>
+              <div class="jobs" id="jobs"></div>
+            </div>
+          </div>
+        </aside>
+
+        <section class="col-settings" id="sec-settings">
+          <div class="settings-grid">
+            <div class="card-block">
+              <h3>◑ 界面模式</h3>
+              <p class="sub">三套配色共用同一套组件，切换只替换色值变量；选择会记住并同步到本机所有设备。</p>
+              <div class="themes" id="themes">
+                <button class="theme-card on" data-theme-set="a">
+                  <span class="sw"><i style="background:#F6F2EA"></i><i style="background:#1B3532"></i><i style="background:#BE523B"></i><i style="background:#C99A54"></i></span>
+                  <span class="tx"><b>宣纸墨韵</b><span>中式中卷 · 温润</span></span>
+                  <span class="tag">默认</span>
+                </button>
+                <button class="theme-card" data-theme-set="b">
+                  <span class="sw"><i style="background:#0E1424"></i><i style="background:#171F33"></i><i style="background:#3FC7B4"></i><i style="background:#BFA8FF"></i></span>
+                  <span class="tx"><b>夜航靛蓝</b><span>深海沉浸 · 科技</span></span>
+                  <span class="tag">夜间</span>
+                </button>
+                <button class="theme-card" data-theme-set="c">
+                  <span class="sw"><i style="background:#F4F6F0"></i><i style="background:#E9EFE7"></i><i style="background:#C96843"></i><i style="background:#B5CB8A"></i></span>
+                  <span class="tx"><b>抹茶奶油</b><span>全浅色 · 轻盈</span></span>
+                  <span class="tag">浅色</span>
+                </button>
+              </div>
+            </div>
+            <div class="card-block">
+              <h3>♬ 听书偏好</h3>
+              <p class="sub">片头/片尾跳过为整库级默认值，对当前库内所有剧集生效，并记住到下次打开。</p>
+              <div class="prefrow"><span>片头跳过</span><span class="ctl"><button data-skip="start" data-dir="-1">−</button><input id="skip-start-m" type="number" min="0" value="0"><button data-skip="start" data-dir="1">+</button><span class="muted">秒</span></span></div>
+              <div class="prefrow"><span>片尾跳过</span><span class="ctl"><button data-skip="end" data-dir="-1">−</button><input id="skip-end-m" type="number" min="0" value="0"><button data-skip="end" data-dir="1">+</button><span class="muted">秒</span></span></div>
+              <div class="prefrow"><span>定时关闭</span><button class="btn btn-line btn-sm" id="btn-sleeper-m">10–60 分钟循环</button></div>
+            </div>
+            <div class="card-block">
+              <h3>▤ 音频目录</h3>
+              <p class="sub">音频文件放进这个目录就会自动建库、扫描、续播。默认是「我的文件 / AudioBook」，也可以改成存储空间下的任意目录（例如 /vol1/1000/有声书），保存后在应用中心重启本应用生效。</p>
+              <div class="row2">
+                <input id="dir-input" placeholder="__KY_DIR__">
+                <button class="btn btn-primary btn-sm" id="dir-save">保存目录</button>
+              </div>
+              <div class="hintline" id="dir-hint">文件放在「__KY_HINT__」里即可 · 容器内挂载点 /media/audiobook</div>
+            </div>
+            <div class="card-block">
+              <h3>◈ 状态</h3>
+              <div class="kv"><span>NAS 连接</span><b id="st-net">在线</b></div>
+              <div class="kv"><span>当前库</span><b id="st-lib">—</b></div>
+              <div class="kv"><span>有效剧集</span><b id="st-ok">—</b></div>
+              <div class="kv"><span>离线缓存</span><b id="st-cache">当前集 + 下一集</b></div>
+              <div class="kv"><span>音频目录</span><b id="st-dir">__KY_HINT__</b></div>
+              <div class="kv"><span>版本</span><b>开元听书 2.0 · 三配色</b></div>
+              <div class="kv"><span>反馈</span><b>jkeebox@qq.com</b></div>
+              <div class="authorline">作者：jkeebox@qq.com，欢迎提交BUG</div>
+            </div>
+          </div>
+          <div class="set-foot">
+            <span class="who"><img class="coin" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAR8SURBVEhLtZZZbxtlFIbnluUvcENWe2yPx7N4NtuT1EvjpYmjqGQhtCVNHMjipG4WHKe2k7jZHBIIUFJaqahik+CiEuoNEn+CO8QFAgkk/sSLzjeOGyGSChWP9Eqj+Wa+5zujc95zOO7MpWnaS1Ymkjb6rGUtbpXVuPFMUUcyk+aoVysHmFRHtlr2N0T3oq0ui71yRpKkl89y2BWMmX1GMvKzlemBIxtW2oaZjsBINZQMQ0+GoZH6QkzByxaCCQtq3IQaN6DEHMkxHXKUpMFvq7/4rEC6CTMuh+JmKgIzbUNL0AYmgo0N1JgjthHbQId8SYNE6g0yBXpIKkSbpMAfIclMQliG2KMSFJ6wlOR8sdgrWsL63YGZ/ztMCEvwhSQG9Jrin5yRCPXTL2xGlrgAFtUvgKnnwnyWBK8VYO9wWsIqErBVkZ3CvGYDGIyZFUqQVsNIflsBRylP2dhqmMcUIUQaQEr9VsM8hghfRHaAVGOthvGGH74wAaMO8L/ASB4rAJchgDdFB/QcGK8TUGoAk2EGC9DmBPkHjADekAS34Ue3LqBD9WJoNIPh8SyMuAW37keX6oVLE9jGpxB6Tt849wLbgyNvJLsiiE31GDfhNp0Xu+kDU2TQUDKCgdEM3pocRm5mHLVKHg8OSzjYW8bsyiSuvHkFZsqGckmHEJKaEb4u82iXefDPgFqZvFGwFWSHU9ioLqCwOo3ZWzewVppGtTyHSnkBO7UlvL9bxGG9hO1aHkdb8/j6XglPHlawcXALxXoB5cP3sLA5j/xaDkvr09i8u4hHBysYHE6hTeLhsU6BfSEWIW+JGLmWxecPd/DgZBffPD7AyUdVVNcXUC0vYmurgJMPi/ji8DY+3V/Ek8c1fPWgioX5EUwujmFuPYdccQL5lRtYy4/hsPIufvr+GBvFHF7zdcFjBsBRiyEgJQolQG9/D+4d38HRQRn1+hrq9VXs761gc6uAz45L+PH+HTz9eB1Pv9zDD98d4fhoCddnh1DYnMHMdh7L2/NYrc1iuzaLD/YLqG7MIZqMsAh5AlI/oxZDaR5KhrG7cxullWlM50Zwc2oEb0+9gatjA8heTWHi5hD2qzP49n4Zn+wt4O7GDIpL1zE2nsboxCAGr/UjMRhjh1aiGsSIgi7Fi3aJh0vzsYA4apzUz8gFEgNRJLMxeHQn2yizSC5dQLfuY4k09c4wRscz0G0VApWEIcKri+hWveiQ+KY6FQ86FS/L3u6gj63zRgNIzZPqjAqT6uuioqaS6FC8cLEDnab+mQNqjqhEXARqiMB0YI5GAfLRF3GQC2GqE2WX4mGH42j+IJdpNYxEa01gq2GdMgF94ISIVKGBp9WwTplna5wQVtbIsFsNo8w9BWZplGs1rENyszXOHXG/KoTlP2iUey6s4fr/Cmuk/nkwqsu2gOsvNpfSkMqmLhrlzoO9QGSOCXjQJrkGmsOwx5IGhLD8a3PksxXmPjQW0O+m5knthUSuT0bMWwFmV+QgVNRUZ+wgGh1EcKIOkgO5f2v3dw0R52/yCg799s4TdgAAAABJRU5ErkJggg==">作者：jkeebox@qq.com，欢迎提交BUG</span>
+            <span class="ver">开元听书 2.0 · 三配色</span>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="playerbar">
+      <div class="pb-now" id="pb-now">
+        <div class="pb-cover"><div class="moon"></div></div>
+        <div class="tx">
+          <b id="now-playing">未播放</b>
+          <span id="now-meta">有声书 · 本地 NAS · 断点已记忆</span>
+        </div>
+      </div>
+      <div class="pb-ctrl">
+        <button class="pb-btn" id="btn-prev" title="上一集">⏮</button>
+        <button class="pb-play" id="btn-toggle" aria-label="播放/暂停">▶</button>
+        <button class="pb-btn" id="btn-next" title="下一集">⏭</button>
+        <button class="pb-pick" id="pb-pick" title="选集 / 跳集">选集 <b id="pb-pick-no">—</b></button>
+      </div>
+      <div class="pb-seek">
+        <span class="t" id="cur-time">0:00</span>
+        <input class="range" id="seek" type="range" min="0" max="1000" value="0" step="1">
+        <span class="t r" id="dur-time">--:--</span>
+      </div>
+      <div class="pb-extra">
+        <span class="pb-skip">片头
+          <span class="ctl"><button data-skip="start" data-dir="-1">−</button><input id="skip-start-b" type="number" min="0" value="0"><button data-skip="start" data-dir="1">+</button></span>s
+        </span>
+        <span class="pb-skip">片尾
+          <span class="ctl"><button data-skip="end" data-dir="-1">−</button><input id="skip-end-b" type="number" min="0" value="0"><button data-skip="end" data-dir="1">+</button></span>s
+        </span>
+        <button class="sleep-btn" id="btn-sleeper-b">⏱ 定时关闭</button>
+      </div>
+    </div>
+
+    <nav class="tabbar">
+      <button data-tab-btn="listen" class="on"><span class="i">♪</span>听书</button>
+      <button data-tab-btn="lib"><span class="i">▤</span>媒体库</button>
+      <button data-tab-btn="set"><span class="i">☰</span>设置</button>
+    </nav>
+  </div>
+</div>
+
+<!-- 沉浸播放页 -->
+<div class="immersive" id="immersive">
+  <div class="im-top">
+    <button id="im-close" aria-label="返回">‹</button>
+    <span>正在播放</span>
+    <span class="r"><button id="im-theme" title="切换界面模式">◑</button></span>
+  </div>
+  <div class="im-body">
+    <div class="im-cover">
+      <div class="moon"></div>
+      <div class="vt serif">開元聽書</div>
+      <div class="en">KAIYUAN AUDIOBOOKS</div>
+    </div>
+    <div class="im-title">
+      <h2 class="serif" id="im-title">未播放</h2>
+      <p id="im-meta">有声书 · 本地 NAS · 离线缓存可就</p>
+    </div>
+    <div class="im-seek">
+      <div class="track"><div class="fill" id="im-fill"></div><div class="knob" id="im-knob"></div>
+        <input id="im-seek" type="range" min="0" max="1000" value="0" step="1">
+      </div>
+      <div class="lab"><span id="im-cur">0:00</span><span id="im-dur">--:--</span></div>
+    </div>
+    <div class="im-ctrl">
+      <button id="im-prev">⏮</button>
+      <button class="im-play" id="im-toggle">▶</button>
+      <button id="im-next">⏭</button>
+    </div>
+    <button class="im-pick" id="im-pick">选集 · 第 <b id="im-pick-no">—</b> 集 / 共 <span id="im-pick-all">—</span> 集 ›</button>
+    <div class="im-prefs">
+      <h5>♬ 听书偏好 · 对整库生效 <span class="saveflag" id="im-saveflag"></span></h5>
+      <div class="stepper">
+        <span class="lbl">片头跳过</span>
+        <span class="ctl"><button data-skip="start" data-dir="-1">−</button><input id="skip-start-i" type="number" min="0" value="0"><button data-skip="start" data-dir="1">+</button><span class="unit">秒</span></span>
+      </div>
+      <div class="stepper">
+        <span class="lbl">片尾跳过</span>
+        <span class="ctl"><button data-skip="end" data-dir="-1">−</button><input id="skip-end-i" type="number" min="0" value="0"><button data-skip="end" data-dir="1">+</button><span class="unit">秒</span></span>
+      </div>
+      <button class="sleep-btn" id="btn-sleeper-i">⏱ 定时关闭 · 10/20/30/40/50/60 分钟</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- 选集抽屉 -->
+<div class="sheet" id="ep-sheet">
+  <div class="mask" id="ep-mask"></div>
+  <div class="body">
+    <div class="head">
+      <span>选集</span>
+      <span class="sub" id="ep-sub">—</span>
+      <button class="dir" id="ep-dir">剧集目录</button>
+      <button class="x" id="ep-close" aria-label="关闭">✕</button>
+    </div>
+    <div class="ep-jump">
+      <label class="field"><span>跳到第</span><input id="ep-no" type="number" inputmode="numeric" min="1" step="1" placeholder="0115"><span>集</span></label>
+      <button class="go" id="ep-go">跳转</button>
+    </div>
+    <div class="ep-chips">
+      <button data-ep-d="-50">−50</button>
+      <button data-ep-d="-10">−10</button>
+      <button data-ep-d="-1">上一集</button>
+      <button data-ep-d="1">下一集</button>
+      <button data-ep-d="10">+10</button>
+      <button data-ep-d="50">+50</button>
+    </div>
+    <div class="ep-list" id="ep-list"></div>
+  </div>
+</div>
+<audio id="player" playsinline preload="auto" webkit-playsinline></audio>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+/* ---------- 基础状态 ---------- */
+let libs = [];
+let tracks = [];
+let total = 0;
+let page = 1;
+const PAGE_SIZE = 50;
+let statusFilter = 'active';
+let nowTrack = null;      // 当前曲目（可能不在当前页）
+let nowIndex = null;      // 当前曲目在「有效+全部库」序列中的 0 基序号，跨页定位用
+let totalActive = 0;      // 有效曲目总数
+let epWin = { items: [], first: 0, total: 0 };
+let lastSaveAt = 0;
+let restoring = false;
+let playToken = 0;
+let endedHandled = false;
+let currentTrackId = 0;
+let autoForwarded = false;
+let seeking = false;
+const inflight = new Map();
+const fallbackCount = new Map();
+let lastDiagAt = 0;
+let curObjectUrl = null;
+
+/* ---------- 日志（保留原有回溯能力） ---------- */
+function loadSaved(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v : fallback; }
+  catch { return fallback; }
+}
+const jumpLog = loadSaved('__jumpLog', []);
+function persistJump(entry) {
+  jumpLog.push(entry); if (jumpLog.length > 200) jumpLog.shift();
+  try { localStorage.setItem('__jumpLog', JSON.stringify(jumpLog.slice(-200))); } catch {}
+}
+window.__jumpLog = jumpLog;
+const errLog = loadSaved('__errLog', []);
+function persistErr(entry) {
+  errLog.push(entry); if (errLog.length > 100) errLog.shift();
+  try { localStorage.setItem('__errLog', JSON.stringify(errLog.slice(-100))); } catch {}
+}
+window.__errLog = errLog;
+
+const audio = $('#player');
+function diagState() {
+  const t = nowTrack;
+  let buf = 0;
+  try { if (audio.buffered.length) buf = Math.round(audio.buffered.end(audio.buffered.length - 1)); } catch {}
+  return {
+    trackId: currentTrackId || (t && t.id) || null,
+    paused: audio.paused, ended: audio.ended, ready: audio.readyState,
+    cur: Math.round(audio.currentTime || 0),
+    dur: Number.isFinite(audio.duration) ? Math.round(audio.duration) : null,
+    buf, online: navigator.onLine,
+    src: (audio.src || '').startsWith('blob:') ? 'blob' : 'stream',
+    ua: navigator.userAgent.slice(0, 90)
+  };
+}
+function reportDiag(type, extra) {
+  const now = Date.now();
+  if (type === 'heartbeat' && now - lastDiagAt < 30000) return;
+  if (type !== 'heartbeat' && now - lastDiagAt < 1000) return;
+  lastDiagAt = now;
+  const body = { type, state: diagState(), ...extra, jump: jumpLog.slice(-5), err: errLog.slice(-5) };
+  fetch(withBase('/api/diag'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+}
+
+/* 应用可能挂在 /app/<appname>/ 反代前缀下（飞牛网关模式），也可能直接跑在端口根路径 */
+const APP_BASE = '__KY_BASE__' || (() => {
+  const seg = location.pathname.split('/').filter(Boolean);
+  if (seg[0] === 'app' && seg[1]) return `/app/${seg[1]}`;   // 飞牛网关：/app/<appname>[/...]
+  const p = location.pathname.replace(/\/[^/]*$/, '/');     // 端口直连：/ 或 /index.html
+  return p === '/' ? '' : p.replace(/\/+$/, '');
+})();
+function withBase(p) { return p.startsWith('/api/') ? APP_BASE + p : p; }
+
+async function api(path, opts) {
+  const r = await fetch(withBase(path), opts);
+  return r.json();
+}
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(window._toastT);
+  window._toastT = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+/* ---------- 文案工具 ---------- */
+function fmtSec(s) {
+  if (!isFinite(s) || s < 0) return '--:--';
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+function fmtMs(ms) { return ms ? fmtSec(ms / 1000) : '--:--'; }
+/* 标题清洗：与后端 meta.mjs 的 cleanTitle 同规则（抹掉资源站水印/网址/联系方式） */
+const NOISE_RES = [
+  /(?:https?:\/\/|www\.)[^\s丨|｜、,，;；，。()（）<>《》]+/gi,
+  /[A-Za-z0-9][A-Za-z0-9.-]*\.(?:com|cn|net|top|vip|xyz|cc|org|io|me|tv|info|site|club|shop|link|app)\b/gi,
+  /(?:扣扣群|扣扣|Q群|企鹅|QQ|qq|微信|weixin|wechat|公众号|vx|VX|wx)\s*[=:：号]?\s*[0-9A-Za-z_-]*/g,
+  /(?:趣音网|听书网|评书网|有声书网|书音网|懒人听书|相声网|评书馆)/g,
+  /(?:https?|www)/gi,
+  /[（(]\s*[)）]/g
+];
+const EDGE_PUNCT_RE = /^[\s\-–—－_=＝:：,，、;；.。·~～|丨｜/\\[\]【】（）()]+|[\s\-–—－_=＝:：,，、;；.。·~～|丨｜/\\[\]【】（）()]+$/g;
+function cleanName(raw) {
+  if (!raw) return '';
+  let s = String(raw);
+  NOISE_RES.forEach((re) => { s = s.replace(re, ' '); });
+  s = s.replace(/[丨|｜]+/g, ' ').replace(/[_=＝:：]{2,}/g, ' ');
+  s = s.replace(/\s{2,}/g, ' ');
+  s = s.replace(EDGE_PUNCT_RE, '');
+  if (!s.includes('【')) s = s.replace(/】/g, ' ');
+  if (!s.includes('[')) s = s.replace(/\]/g, ' ');
+  if (!s.includes('】')) s = s.replace(/【/g, ' ');
+  if (!s.includes(']')) s = s.replace(/\[/g, ' ');
+  s = s.replace(/\s{2,}/g, ' ');
+  s = s.replace(EDGE_PUNCT_RE, '');
+  return s.trim();
+}
+function junkOnly(s) { return !s || /^[\d\s.·\-—_]+$/.test(s); }
+function parseEp(name) {
+  const m = /^\s*(\d{2,5})/.exec(name || '');
+  const no = m ? m[1] : '';
+  const title = cleanName(String(name || '').replace(/\.[^.]+$/, '').replace(/^\s*\d{2,5}[\s—_\-]*/, ''));
+  return { no, title };
+}
+function showTitle(t) {
+  const ep = parseEp(t.file_name);
+  if (!junkOnly(ep.title)) return ep.title;
+  const bt = cleanName(t.title);
+  if (!junkOnly(bt)) return bt;
+  return ep.no ? `第 ${ep.no} 集` : (cleanName(t.file_name) || t.file_name || '');
+}
+function libOf(id) { return libs.find((l) => l.id === id) || libs[0] || null; }
+
+/* ---------- IndexedDB 缓存 ---------- */
+const idb = {
+  db: null,
+  open() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('music-next-cache', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('items', { keyPath: 'track_id' });
+      req.onsuccess = () => { this.db = req.result; resolve(); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+  tx(mode) { return this.db.transaction('items', mode).objectStore('items'); },
+  get(id) {
+    return new Promise((resolve, reject) => {
+      const r = this.tx('readonly').get(id);
+      r.onsuccess = () => resolve(r.result || null);
+      r.onerror = () => reject(r.error);
+    });
+  },
+  put(obj) {
+    return new Promise((resolve, reject) => {
+      const r = this.tx('readwrite').put(obj);
+      r.onsuccess = () => resolve();
+      r.onerror = () => reject(r.error);
+    });
+  },
+  keys() {
+    return new Promise((resolve, reject) => {
+      const r = this.tx('readonly').getAllKeys();
+      r.onsuccess = () => resolve(r.result || []);
+      r.onerror = () => reject(r.error);
+    });
+  },
+  del(id) {
+    return new Promise((resolve, reject) => {
+      const r = this.tx('readwrite').delete(id);
+      r.onsuccess = () => resolve();
+      r.onerror = () => reject(r.error);
+    });
+  }
+};
+async function trimCache(keepIds) {
+  try {
+    const all = await idb.keys();
+    for (const id of all) if (!keepIds.includes(id)) await idb.del(id);
+  } catch {}
+}
+function cacheTrack(track) {
+  if (!track) return Promise.resolve(null);
+  if (inflight.has(track.id)) return inflight.get(track.id);
+  const p = (async () => {
+    const hit = await idb.get(track.id);
+    if (hit) return null;
+    const resp = await fetch(withBase(`/api/tracks/${track.id}/stream`));
+    if (!resp.ok) throw new Error('缓存拉取失败 ' + resp.status);
+    const blob = await resp.blob();
+    await idb.put({ track_id: track.id, blob, mime: resp.headers.get('content-type') || 'audio/mpeg', size: blob.size, at: Date.now() });
+    const idx = tracks.findIndex((t) => t.id === track.id);
+    const keep = idx >= 0 ? tracks.slice(Math.max(0, idx - 1), idx + 2).map((t) => t.id) : [track.id];
+    await trimCache(keep);
+    return null;
+  })();
+  inflight.set(track.id, p);
+  p.finally(() => inflight.delete(track.id));
+  return p;
+}
+async function cachedBlob(track) {
+  const hit = await idb.get(track.id).catch(() => null);
+  if (!hit) return null;
+  return URL.createObjectURL(hit.blob);
+}
+async function resolveSource(track) {
+  if (!navigator.onLine) return cachedBlob(track);
+  return withBase(`/api/tracks/${track.id}/stream`);
+}
+
+/* ---------- 主题（界面模式） ---------- */
+const THEMES = [
+  { id: 'a', name: '宣纸墨韵', color: '#1B3532' },
+  { id: 'b', name: '夜航靛蓝', color: '#0E1424' },
+  { id: 'c', name: '抹茶奶油', color: '#2C4235' }
+];
+const THEME_KEY = 'ky_ui_theme';
+function applyTheme(id, save) {
+  const t = THEMES.some((x) => x.id === id) ? id : 'a';
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = (THEMES.find((x) => x.id === t) || THEMES[0]).color;
+  $$('.theme-card').forEach((b) => b.classList.toggle('on', b.dataset.themeSet === t));
+  $$('.theme-dot').forEach((b) => b.classList.toggle('on', b.dataset.themeBtn === t));
+  try { localStorage.setItem(THEME_KEY, t); } catch {}
+  if (save) {
+    api('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ui_theme: t }) }).catch(() => {});
+    toast('界面模式：' + (THEMES.find((x) => x.id === t) || THEMES[0]).name);
+  }
+}
+$$('[data-theme-btn],[data-theme-set]').forEach((b) => b.onclick = () => {
+  applyTheme(b.dataset.themeBtn || b.dataset.themeSet, true);
+});
+$('#im-theme').onclick = () => {
+  const order = ['a', 'b', 'c'];
+  const cur = document.documentElement.dataset.theme || 'a';
+  applyTheme(order[(order.indexOf(cur) + 1) % 3], true);
+};
+
+/* ---------- 媒体库 ---------- */
+function libSkipOf(id) {
+  const l = libs.find((x) => x.id === id);
+  return { start: l ? (l.skip_start_sec || 0) : 0, end: l ? (l.skip_end_sec || 0) : 0 };
+}
+function currentLib() {
+  if (nowTrack) {
+    const l = libOf(nowTrack.library_id);
+    if (l) return l;
+  }
+  return libs[0] || null;
+}
+function effSkip(t) {
+  const l = libOf(t.library_id);
+  const ls = libSkipOf(t.library_id);
+  return {
+    start: Number((l && l.skip_start_sec) || ls.start || 0),
+    end: Number((l && l.skip_end_sec) || ls.end || 0)
+  };
+}
+
+async function loadLibs() {
+  const d = await api('/api/libraries');
+  libs = d.data.items || [];
+  const l0 = libs[0];
+  $('#lib-count').textContent = `${libs.length} 个库`;
+  $('#nav-libs').textContent = libs.length;
+  $('#libs').innerHTML = libs.map((l) => `
+    <div class="lib-tile">
+      <div class="top">
+        <span class="lib-ic">▤</span>
+        <div style="min-width:0">
+          <div class="nm">${esc(l.name)}</div>
+          <div class="pt">${esc(l.root_path)}</div>
+        </div>
+        <button class="btn btn-line btn-sm" style="margin-left:auto" data-del-lib="${l.id}" data-name="${esc(l.name)}">移除</button>
+      </div>
+      <div class="nums">
+        <div><b>${l.active}</b><span>有效</span></div>
+        <div><b>${l.missing}</b><span>失效</span></div>
+        <div><b>${l.total}</b><span>总计</span></div>
+      </div>
+    </div>`).join('');
+  $$('[data-del-lib]').forEach((b) => b.onclick = async () => {
+    if (!confirm(`确定移除媒体库「${b.dataset.name}」？磁盘文件不会被删除。`)) return;
+    const d2 = await api('/api/libraries/' + b.dataset.delLib, { method: 'DELETE' });
+    if (d2.code === 0) { await loadLibs(); await loadTracks(); } else alert(d2.message);
+  });
+  const sel = $('#filter-lib');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部库</option>' + libs.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+  sel.value = keep;
+  if (l0) {
+    $('#side-lib-name').textContent = l0.name;
+    $('#side-lib-path').textContent = l0.root_path;
+    $('#side-ok').textContent = l0.active;
+    $('#side-miss').textContent = l0.missing;
+    $('#side-all').textContent = l0.total;
+    $('#crumb-lib').textContent = l0.name;
+    $('#st-lib').textContent = l0.name;
+    $('#st-ok').textContent = l0.active;
+    $('#chip-ok').textContent = l0.active;
+    $('#chip-miss').textContent = l0.missing;
+    $('#chip-del').textContent = Math.max(0, (l0.total || 0) - (l0.active || 0) - (l0.missing || 0));
+  }
+  renderSkipInputs();
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+/* ---------- 曲目列表 ---------- */
+async function loadTracks() {
+  const p = new URLSearchParams({ status: statusFilter, q: $('#filter-q').value, page, page_size: PAGE_SIZE });
+  if ($('#filter-lib').value) p.set('library_id', $('#filter-lib').value);
+  const d = await api('/api/tracks?' + p.toString());
+  tracks = d.data.items || [];
+  total = d.data.total || 0;
+  $('#track-count').textContent = `共 ${total} 集`;
+  $('#nav-total').textContent = statusFilter === 'active' && !$('#filter-q').value ? total : '—';
+  renderList();
+  renderPager();
+}
+
+function renderList() {
+  const wrap = $('#tracks');
+  if (!tracks.length) {
+    wrap.innerHTML = '<div style="padding:26px 14px;text-align:center;font-size:12px" class="muted">没有匹配的剧集，检查媒体库路径或先做一次增量扫描</div>';
+    return;
+  }
+  wrap.innerHTML = tracks.map((t, i) => {
+    const ep = parseEp(t.file_name);
+    const now = nowTrack && nowTrack.id === t.id;
+    const display = showTitle(t);
+    return `<div class="lrow${now ? ' now' : ''}" data-idx="${i}" title="${esc(t.file_name)}">
+      <span class="idx">${now ? '▶' : (ep.no || (page - 1) * PAGE_SIZE + i + 1)}</span>
+      <span class="fn">${esc(display)}</span>
+      <span class="dur">${fmtMs(t.duration_ms)}</span>
+      <span class="st ${t.status === 'missing' ? 'miss' : ''}">${now ? '播放中' : (t.status === 'active' ? '有效' : t.status === 'missing' ? '失效' : '已删除')}</span>
+    </div>`;
+  }).join('');
+  $$('#tracks .lrow').forEach((row) => row.onclick = () => play(Number(row.dataset.idx), { source: 'list' }));
+}
+
+function renderPager() {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const el = $('#pager');
+  let html = `<button data-pg="${page - 1}" ${page <= 1 ? 'disabled' : ''}>‹</button>`;
+  const start = Math.max(1, Math.min(page - 2, pages - 4));
+  const end = Math.min(pages, start + 4);
+  for (let p = start; p <= end; p++) html += `<button data-pg="${p}" class="${p === page ? 'on' : ''}">${p}</button>`;
+  html += `<button data-pg="${page + 1}" ${page >= pages ? 'disabled' : ''}>›</button>`;
+  el.innerHTML = html;
+  $$('#pager button').forEach((b) => b.onclick = () => {
+    const p = Number(b.dataset.pg);
+    if (!p || p < 1 || p > pages || p === page) return;
+    page = p; loadTracks();
+    $('#list-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  const from = total ? (page - 1) * PAGE_SIZE + 1 : 0;
+  const to = Math.min(page * PAGE_SIZE, total);
+  $('#list-summary').textContent = `按文件名自然排序 · 当前第 ${from}–${to} / ${total} 集`;
+}
+
+/* ---------- 播放状态渲染 ---------- */
+function renderNow() {
+  const t = nowTrack;
+  const ep = t ? parseEp(t.file_name) : null;
+  const lib = t ? libOf(t.library_id) : (libs[0] || null);
+  const libName = lib ? lib.name : '有声书';
+  const npText = t ? (ep.no ? `${libName} · 第 ${ep.no} 集` : (ep.title || t.file_name)) : '未播放';
+  $('#now-playing').textContent = npText;
+  $('#now-meta').textContent = t ? `${libName} · 本地 NAS · 断点已记忆` : '有声书 · 本地 NAS · 断点已记忆';
+  $('#im-title').textContent = npText;
+  $('#im-meta').textContent = t ? `${showTitle(t)} · MP3 · 本地 NAS · 离线缓存已就绪` : '有声书 · 本地 NAS';
+  if (t) {
+    $('#hero-title').textContent = ep.no ? `${libName} · 第 ${ep.no} 集` : (ep.title || t.file_name);
+    $('#hero-meta').textContent = `上次停在 ${ep.no ? ep.no + ' 集 ' : ''}${fmtSec(audio.currentTime || 0)} · 本地媒体库 ${lib ? lib.root_path : ''} · 已加入离线缓存`;
+    $('#crumb-tail').textContent = `剧集目录 · 断点续播至第 ${ep.no || '—'} 集`;
+    const idx = tracks.findIndex((x) => x.id === t.id);
+    const plain = !$('#filter-q').value && !$('#filter-lib').value && statusFilter === 'active';
+    if (idx >= 0 && plain) nowIndex = (page - 1) * PAGE_SIZE + idx;
+    const shownNo = nowIndex != null ? nowIndex + 1 : (ep.no || '—');
+    $('#nav-pos').textContent = `${shownNo}/${totalActive || total || tracks.length || '—'}`;
+    renderPickLabel();
+  } else {
+    $('#hero-title').textContent = '还没有收听记录';
+    $('#hero-meta').textContent = '选一集开始，断点会自动记在本机 NAS';
+    $('#crumb-tail').textContent = '剧集目录 · 断点续播';
+    $('#nav-pos').textContent = '—';
+  }
+  renderList();
+}
+
+function renderProgress() {
+  const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (nowTrack && nowTrack.duration_ms ? nowTrack.duration_ms / 1000 : 0);
+  const cur = audio.currentTime || 0;
+  const pct = dur > 0 ? Math.min(100, cur / dur * 100) : 0;
+  $('#cur-time').textContent = fmtSec(cur);
+  $('#dur-time').textContent = dur ? fmtSec(dur) : '--:--';
+  $('#im-cur').textContent = fmtSec(cur);
+  $('#im-dur').textContent = dur ? fmtSec(dur) : '--:--';
+  if (!seeking) {
+    $('#seek').value = Math.round(pct * 10);
+    $('#im-seek').value = Math.round(pct * 10);
+  }
+  $('#hero-fill').style.width = pct + '%';
+  $('#hero-knob').style.left = pct + '%';
+  $('#im-fill').style.width = pct + '%';
+  $('#im-knob').style.left = pct + '%';
+  $('#hero-cur').textContent = fmtSec(cur);
+  $('#hero-resume').textContent = dur ? `断点续播 · 共 ${fmtSec(dur)}` : '断点续播';
+  const playing = !audio.paused && !audio.ended;
+  $$('#btn-toggle,#im-toggle').forEach((b) => { b.textContent = playing ? '⏸' : '▶'; b.setAttribute('aria-label', playing ? '暂停' : '播放'); });
+}
+
+function renderSkipInputs() {
+  const l = currentLib();
+  const s = l ? (l.skip_start_sec || 0) : 0;
+  const e = l ? (l.skip_end_sec || 0) : 0;
+  ['#skip-start', '#skip-start-m', '#skip-start-i', '#skip-start-b'].forEach((sel) => { const el = $(sel); if (el) el.value = s; });
+  ['#skip-end', '#skip-end-m', '#skip-end-i', '#skip-end-b'].forEach((sel) => { const el = $(sel); if (el) el.value = e; });
+  $('#st-cache').textContent = l ? '当前集 + 下一集' : '—';
+}
+
+/* ---------- 播放核心 ---------- */
+function currentTrack() { return nowTrack; }
+
+function noteJump(source, toId, fromId) {
+  let buf = 0;
+  try { if (audio.buffered.length) buf = audio.buffered.end(audio.buffered.length - 1); } catch {}
+  persistJump({ at: Date.now(), fromId: fromId ?? null, toId, source,
+    pos: Math.round(audio.currentTime || 0),
+    dur: Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0,
+    buf: Math.round(buf), ready: audio.readyState,
+    src: (audio.src || '').startsWith('blob:') ? 'blob' : 'stream' });
+}
+
+function saveState(force) {
+  const t = nowTrack;
+  if (!t || restoring) return;
+  const now = Date.now();
+  if (!force && now - lastSaveAt < 2000) return;
+  const posMs = Math.round((audio.currentTime || 0) * 1000);
+  lastSaveAt = now;
+  api('/api/play-state', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ track_id: t.id, position_ms: posMs }) }).catch(() => {});
+}
+
+async function playTrack(t, opts = {}) {
+  if (!t) return;
+  const prev = nowTrack;
+  const myToken = ++playToken;
+  endedHandled = false;
+  nowTrack = t;
+  currentTrackId = t.id;
+  fallbackCount.delete(t.id);
+  noteJump(opts.source || 'manual', t.id, prev ? prev.id : null);
+  if (curObjectUrl) { URL.revokeObjectURL(curObjectUrl); curObjectUrl = null; }
+  renderNow();
+  const src = await resolveSource(t);
+  if (myToken !== playToken) return;
+  if (!src) {
+    setNet(false);
+    renderProgress();
+    return;
+  }
+  curObjectUrl = src.startsWith('blob:') ? src : null;
+  audio.src = src;
+  autoForwarded = false;
+  if (opts.positionMs) audio._resumeMs = opts.positionMs;
+  if (opts.autoplay !== false) playAudio();
+  cacheTrack(t).catch(() => {});
+  const i = tracks.findIndex((x) => x.id === t.id);
+  if (i >= 0 && tracks[i + 1]) cacheTrack(tracks[i + 1]).catch(() => {});
+  refreshIndex();
+}
+
+function play(i, opts) { if (i >= 0 && i < tracks.length) playTrack(tracks[i], opts); }
+
+function playAudio() {
+  const p = audio.play();
+  if (p && p.catch) p.catch((err) => {
+    const name = err && err.name ? err.name : '';
+    const code = name === 'NotAllowedError' ? 'AUTOPLAY' : name === 'NotSupportedError' ? 'SOURCE_UNSUPPORTED' : name || 'PLAY_REJECT';
+    persistErr({ at: Date.now(), code, msg: `${name}: ${err && err.message || ''}`, trackId: currentTrackId || null,
+      pos: Math.round(audio.currentTime || 0), dur: Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0,
+      onLine: navigator.onLine, ready: audio.readyState });
+    reportDiag('play-reject', { code, msg: `${name}: ${err && err.message || ''}` });
+  });
+  return p;
+}
+
+function togglePlay() {
+  if (!nowTrack) { if (tracks.length) play(0, { source: 'toggle' }); return; }
+  if (audio.paused) playAudio(); else audio.pause();
+}
+async function jumpToEp(no, opts = {}) {
+  const n = Math.floor(Number(no));
+  if (!Number.isFinite(n) || n < 1) { toast('集数要大于 0'); return false; }
+  if (totalActive && n > totalActive) { toast(`一共只有 ${totalActive} 集`); return false; }
+  const d = await api(`/api/tracks?status=active&page_size=1&offset=${n - 1}`);
+  const t = d && d.data && d.data.items && d.data.items[0];
+  if (!t) { toast('没有这一集'); return false; }
+  nowIndex = n - 1;
+  if (d.data.total) totalActive = d.data.total;
+  playTrack(t, { source: opts.source || 'ep-jump' });
+  if (opts.keepSheet !== false && $('#ep-sheet') && $('#ep-sheet').classList.contains('on')) await loadEpWindow();
+  return true;
+}
+
+async function refreshIndex() {
+  if (!nowTrack) { nowIndex = null; return; }
+  try {
+    const d = await api(`/api/tracks/window?id=${nowTrack.id}&span=0`);
+    if (d && d.data && typeof d.data.index === 'number') {
+      nowIndex = d.data.index;
+      totalActive = d.data.total;
+      renderPickLabel();
+      renderNow();
+    }
+  } catch {}
+}
+
+function renderPickLabel() {
+  const t = nowTrack;
+  const ep = t ? parseEp(t.file_name) : null;
+  const no = nowIndex != null ? nowIndex + 1 : (ep && ep.no ? Number(ep.no) : '—');
+  const all = totalActive || total || tracks.length || '—';
+  if ($('#im-pick-no')) $('#im-pick-no').textContent = no;
+  if ($('#pb-pick-no')) $('#pb-pick-no').textContent = no === '—' ? '—' : String(no).padStart(4, '0');
+  if ($('#im-pick-all')) $('#im-pick-all').textContent = all;
+  if ($('#ep-sub')) $('#ep-sub').textContent = t ? `共 ${all} 集 · 正在听第 ${no} 集` : '—';
+  const inp = $('#ep-no');
+  if (inp && document.activeElement !== inp) inp.value = no === '—' ? '' : no;
+}
+
+async function loadEpWindow() {
+  if (!nowTrack) { $('#ep-list').innerHTML = '<div class="erow"><span></span><span class="tt muted">还没有播放记录</span><span></span></div>'; return; }
+  const d = await api(`/api/tracks/window?id=${nowTrack.id}&span=12`);
+  if (!d || !d.data) return;
+  epWin = d.data;
+  if (typeof epWin.index === 'number') nowIndex = epWin.index;
+  if (epWin.total) totalActive = epWin.total;
+  renderPickLabel();
+  $('#ep-list').innerHTML = epWin.items.map((t, i) => {
+    const no = epWin.first + i + 1;
+    const now = nowTrack && nowTrack.id === t.id;
+    return `<div class="erow${now ? ' now' : ''}" data-no="${no}">
+      <span class="no">${String(no).padStart(4, '0')}</span>
+      <span class="tt">${esc(showTitle(t))}</span>
+      <span class="du">${fmtMs(t.duration_ms)}</span></div>`;
+  }).join('') || '<div class="erow"><span></span><span class="tt muted">附近没有剧集</span><span></span></div>';
+  $$('#ep-list .erow[data-no]').forEach((r) => { r.onclick = () => jumpToEp(Number(r.dataset.no), { source: 'ep-list' }); });
+  const cur = $('#ep-list .erow.now');
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
+}
+
+function openEpSheet() {
+  if (!nowTrack) { toast('先选一集开始播放'); return; }
+  $('#ep-sheet').classList.add('on');
+  renderPickLabel();
+  loadEpWindow();
+}
+function closeEpSheet() { $('#ep-sheet').classList.remove('on'); }
+
+async function step(delta) {
+  if (!nowTrack) return;
+  if (nowIndex == null) await refreshIndex();
+  if (nowIndex == null) { toast('正在定位当前集，稍后再试'); return; }
+  const n = nowIndex + delta;
+  if (n < 0) { toast('已经是第一集'); return; }
+  if (totalActive && n >= totalActive) { toast('已经是最后一集'); return; }
+  jumpToEp(n + 1, { source: delta > 0 ? 'next' : 'prev' });
+}
+
+function applyStartSeek() {
+  if (!nowTrack) return;
+  const resumeMs = audio._resumeMs || 0;
+  const startSec = effSkip(nowTrack).start;
+  if (resumeMs > 0) { audio.currentTime = resumeMs / 1000; audio._resumeMs = 0; }
+  else if (startSec > 0 && audio.currentTime < startSec) audio.currentTime = startSec;
+}
+
+/* 事件绑定：播放器 */
+audio.addEventListener('loadedmetadata', () => { applyStartSeek(); renderProgress(); });
+audio.addEventListener('canplay', applyStartSeek);
+audio.addEventListener('play', renderProgress);
+audio.addEventListener('pause', () => { renderProgress(); saveState(); });
+audio.addEventListener('ended', renderProgress);
+audio.addEventListener('timeupdate', () => {
+  renderProgress();
+  if (autoForwarded) return;
+  const t = nowTrack;
+  if (!t || t.id !== currentTrackId) return;
+  const dur = audio.duration;
+  if (!Number.isFinite(dur) || dur <= 0) { if (Date.now() - lastSaveAt > 5000) saveState(); return; }
+  const endSec = effSkip(t).end;
+  if (endSec > 0 && audio.currentTime >= dur - endSec) {
+    let bufferedEnd = 0;
+    try { if (audio.buffered.length) bufferedEnd = audio.buffered.end(audio.buffered.length - 1); } catch {}
+    if (bufferedEnd >= dur - 1) {
+      endedHandled = true; autoForwarded = true;
+      saveState(true);
+      reportDiag('jump', { source: 'end-skip' });
+      step(1);
+      return;
+    }
+  }
+  if (Date.now() - lastSaveAt > 5000) saveState();
+});
+audio.addEventListener('ended', () => {
+  if (autoForwarded) return;
+  const t = nowTrack;
+  if (!t || t.id !== currentTrackId) return;
+  if (endedHandled) return;
+  const dur = audio.duration, pos = audio.currentTime || 0;
+  let buf = 0; try { if (audio.buffered.length) buf = audio.buffered.end(audio.buffered.length - 1); } catch {}
+  if (Number.isFinite(dur) && dur > 0 && pos < dur - 10) {
+    persistErr({ at: Date.now(), code: 'EARLY_ENDED', msg: '提前 ended', trackId: t.id,
+      pos: Math.round(pos), dur: Math.round(dur), buf: Math.round(buf),
+      src: (audio.src || '').startsWith('blob:') ? 'blob' : 'stream' });
+    reportDiag('early-ended', { code: 'EARLY_ENDED', pos: Math.round(pos), dur: Math.round(dur), buf: Math.round(buf) });
+    return;
+  }
+  endedHandled = true; autoForwarded = true;
+  saveState(true);
+  reportDiag('jump', { source: 'ended' });
+  step(1);
+});
+audio.addEventListener('error', async () => {
+  if (autoForwarded) return;
+  const code = audio.error ? audio.error.code : null;
+  if (code === 1) return;
+  const t = nowTrack;
+  if (!t || t.id !== currentTrackId) return;
+  const resumeAt = audio.currentTime || 0;
+  persistErr({ at: Date.now(), code, msg: audio.error ? audio.error.message : null, trackId: t.id,
+    pos: Math.round(resumeAt), dur: Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0,
+    blob: (audio.src || '').startsWith('blob:') });
+  reportDiag('error', { code, msg: audio.error ? audio.error.message : null, blob: (audio.src || '').startsWith('blob:') });
+  const hit = await idb.get(t.id).catch(() => null);
+  if (!t || t.id !== currentTrackId) return;
+  const fb = fallbackCount.get(t.id) || 0;
+  if (hit && fb < 2) {
+    fallbackCount.set(t.id, fb + 1);
+    if (curObjectUrl) URL.revokeObjectURL(curObjectUrl);
+    curObjectUrl = URL.createObjectURL(hit.blob);
+    audio._resumeMs = resumeAt * 1000;
+    audio.src = curObjectUrl;
+    playAudio();
+  } else {
+    if (hit && fb >= 2) {
+      persistErr({ at: Date.now(), code: 'FALLBACK_LOOP', msg: '缓存回退多次仍失败', trackId: t.id, pos: Math.round(resumeAt) });
+      reportDiag('fallback-loop', { code: 'FALLBACK_LOOP', fb });
+    }
+    setNet(false);
+  }
+});
+
+/* 控件绑定 */
+$('#btn-toggle').onclick = togglePlay;
+$('#im-toggle').onclick = togglePlay;
+$('#btn-prev').onclick = () => step(-1);
+$('#im-prev').onclick = () => step(-1);
+$('#btn-next').onclick = () => step(1);
+$('#im-next').onclick = () => step(1);
+$('#hero-continue').onclick = () => {
+  if (nowTrack) { audio.paused ? playAudio() : audio.pause(); }
+  else if (tracks.length) play(0, { source: 'hero' });
+  else toast('还没有可播放的剧集');
+};
+$('#hero-goto').onclick = () => {
+  $('#list-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  setTab('listen');
+};
+$('#pb-now').onclick = () => openImmersive();
+
+/* 选集抽屉绑定 */
+$('#im-pick').onclick = () => openEpSheet();
+$('#pb-pick').onclick = (e) => { e.stopPropagation(); openEpSheet(); };
+$('#ep-mask').onclick = () => closeEpSheet();
+$('#ep-close').onclick = () => closeEpSheet();
+$('#ep-go').onclick = async () => {
+  const v = Number($('#ep-no').value);
+  if (await jumpToEp(v)) closeEpSheet();
+};
+$('#ep-no').addEventListener('keydown', async (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); if (await jumpToEp(Number($('#ep-no').value))) closeEpSheet(); }
+});
+$$('[data-ep-d]').forEach((b) => {
+  b.onclick = () => {
+    const base = nowIndex != null ? nowIndex + 1 : 0;
+    if (!base) { toast('先选一集开始播放'); return; }
+    jumpToEp(base + Number(b.dataset.epD), { source: 'ep-step' });
+  };
+});
+$('#ep-dir').onclick = () => { closeEpSheet(); closeImmersive(false); setTab('listen'); $('#list-panel').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+
+['#seek', '#im-seek'].forEach((sel) => {
+  const el = $(sel);
+  el.addEventListener('input', () => {
+    seeking = true;
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      audio.currentTime = el.value / 1000 * audio.duration;
+      renderProgress();
+    }
+  });
+  el.addEventListener('change', () => { seeking = false; });
+});
+
+/* ---------- 跳过秒数（整库级） ---------- */
+async function saveLibSkip(libId, field, val) {
+  if (libId == null) return;
+  val = Math.max(0, Number(val || 0));
+  const hint = $('#im-saveflag');
+  hint.textContent = '保存中…';
+  const d = await api(`/api/libraries/${libId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ [field]: val }) });
+  if (d.code !== 0) { hint.textContent = '保存失败'; return; }
+  const l = libs.find((x) => x.id === libId);
+  if (l) { if (field === 'skip_start_sec') l.skip_start_sec = val; else l.skip_end_sec = val; }
+  renderSkipInputs();
+  hint.textContent = '已保存 ✓';
+  setTimeout(() => { hint.textContent = ''; }, 1800);
+  if (field === 'skip_start_sec' && nowTrack && audio.readyState > 0 && val > audio.currentTime) audio.currentTime = val;
+}
+$$('[data-skip]').forEach((b) => b.onclick = () => {
+  const l = currentLib();
+  if (!l) { toast('请先添加媒体库'); return; }
+  const which = b.dataset.skip;
+  const field = which === 'start' ? 'skip_start_sec' : 'skip_end_sec';
+  const cur = Number((which === 'start' ? l.skip_start_sec : l.skip_end_sec) || 0);
+  saveLibSkip(l.id, field, Math.max(0, cur + Number(b.dataset.dir) * 5));
+});
+['start', 'end'].forEach((which) => {
+  const field = which === 'start' ? 'skip_start_sec' : 'skip_end_sec';
+  ['#skip-' + which, '#skip-' + which + '-m', '#skip-' + which + '-i', '#skip-' + which + '-b'].forEach((sel) => {
+    const el = $(sel); if (!el) return;
+    el.onchange = () => { const l = currentLib(); if (l) saveLibSkip(l.id, field, el.value); };
+  });
+});
+
+/* ---------- 定时关闭 ---------- */
+const SLEEP_MIN = [10, 20, 30, 40, 50, 60];
+let sleepIdx = -1, sleepTimer = null, sleepEndAt = 0;
+function stopSleeper() {
+  if (sleepTimer) { clearInterval(sleepTimer); sleepTimer = null; }
+  sleepIdx = -1; sleepEndAt = 0;
+  $$('#btn-sleeper,#btn-sleeper-m,#btn-sleeper-b,#btn-sleeper-i').forEach((b) => { b.classList.remove('on'); });
+  $('#btn-sleeper').textContent = '⏱ 定时关闭 · 10–60 分钟循环';
+  $('#btn-sleeper-b').textContent = '⏱ 定时关闭';
+  $('#btn-sleeper-i').textContent = '⏱ 定时关闭 · 10/20/30/40/50/60 分钟';
+  $('#btn-sleeper-m').textContent = '10–60 分钟循环';
+}
+function renderSleeper() {
+  if (sleepIdx < 0) return;
+  const remain = Math.max(1, Math.ceil((sleepEndAt - Date.now()) / 60000));
+  $('#btn-sleeper').textContent = `⏱ ${remain} 分钟后关闭`;
+  $('#btn-sleeper-b').textContent = `⏱ ${remain} 分钟`;
+  $('#btn-sleeper-i').textContent = `⏱ ${remain} 分钟后关闭（点按切换档位）`;
+  $('#btn-sleeper-m').textContent = `${remain} 分钟后关闭`;
+  $$('#btn-sleeper,#btn-sleeper-m,#btn-sleeper-b,#btn-sleeper-i').forEach((b) => b.classList.add('on'));
+}
+function cycleSleep() {
+  sleepIdx += 1;
+  if (sleepIdx >= SLEEP_MIN.length) { stopSleeper(); toast('定时关闭已取消'); return; }
+  sleepEndAt = Date.now() + SLEEP_MIN[sleepIdx] * 60000;
+  if (sleepTimer) clearInterval(sleepTimer);
+  sleepTimer = setInterval(() => {
+    if (Date.now() >= sleepEndAt) { audio.pause(); stopSleeper(); toast('定时关闭已执行'); return; }
+    renderSleeper();
+  }, 1000);
+  renderSleeper();
+  toast(SLEEP_MIN[sleepIdx] + ' 分钟后自动停止');
+}
+$$('#btn-sleeper,#btn-sleeper-m,#btn-sleeper-b,#btn-sleeper-i').forEach((b) => b.onclick = cycleSleep);
+
+/* ---------- 扫描 ---------- */
+async function scan(mode) {
+  const el = $('#scan-result');
+  el.textContent = mode === 'meta' ? '解析标签中…（首次全库较慢）' : mode === 'clean' ? '清洗标题中…' : '扫描中…';
+  const d = await api('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) });
+  if (d.code === 0) {
+    const x = d.data;
+    const extra = mode === 'meta'
+      ? ` · 解析 ${x.probed || 0} · 写入 ${x.metaUpdated || 0} · 失败 ${x.probeFailed || 0}`
+      : mode === 'clean'
+        ? ` · 改名 ${x.cleaned || 0} 条`
+        : '';
+    el.textContent = `✓ 上次（${mode}）：扫描 ${x.added + x.updated + x.skipped} · 跳过 ${x.skipped} · 失效 ${x.markedMissing}${extra}`;
+    toast(mode === 'clean'
+      ? `标题清洗完成：改动 ${x.cleaned || 0} 条`
+      : `扫描完成（${mode}）：新增 ${x.added} · 更新 ${x.updated} · 标签 ${x.metaUpdated || 0} · 失效 ${x.markedMissing}`);
+  } else {
+    el.textContent = d.message || '扫描失败';
+    toast(d.message || '扫描失败');
+  }
+  await loadLibs(); await loadTracks(); await loadJobs();
+}
+async function loadJobs() {
+  const d = await api('/api/scan/jobs');
+  const items = (d.data.items || []).slice(0, 6);
+  $('#job-count').textContent = `${(d.data.items || []).length} 条任务`;
+  $('#jobs').innerHTML = items.map((j) => {
+    const cls = j.status === 'done' ? 'done' : j.status === 'running' ? 'run' : '';
+    const label = j.status === 'done' ? 'done' : j.status === 'running' ? 'running' : j.status;
+    return `<div class="job">
+      <span class="id">#${j.id}</span>
+      <div class="m"><b>${esc(j.job_type)}${j.note ? ' · ' + esc(j.note) : ''}</b>
+        <span>${esc((j.started_at || '').replace('T', ' ').slice(5, 16))} · 扫描 ${j.added + j.updated + j.skipped} / 跳过 ${j.skipped}</span></div>
+      <span class="badge ${cls}">${label}</span>
+    </div>`;
+  }).join('') || '<div class="muted" style="font-size:10.5px">暂无扫描记录</div>';
+}
+$('#scan-incremental').onclick = () => scan('incremental');
+$('#scan-verify').onclick = () => scan('verify');
+$('#scan-full').onclick = () => scan('full');
+$('#scan-meta').onclick = () => scan('meta');
+$('#scan-clean').onclick = () => scan('clean');
+
+/* ---------- 过滤 ---------- */
+$$('[data-status]').forEach((b) => b.onclick = () => {
+  $$('[data-status]').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on');
+  statusFilter = b.dataset.status; page = 1; loadTracks();
+});
+$('#filter-lib').onchange = () => { page = 1; loadTracks(); };
+$('#filter-q').oninput = () => { clearTimeout(window._qt); window._qt = setTimeout(() => { page = 1; loadTracks(); }, 300); };
+document.addEventListener('keydown', (e) => { if (e.key === '/' && document.activeElement !== $('#filter-q')) { e.preventDefault(); $('#filter-q').focus(); } });
+
+/* ---------- 添加库 ---------- */
+$('#lib-add').onclick = async () => {
+  const name = $('#lib-name').value.trim(), path = $('#lib-path').value.trim();
+  if (!name || !path) { toast('库名和路径都要填'); return; }
+  const d = await api('/api/libraries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, root_path: path }) });
+  if (d.code === 0) { $('#lib-name').value = ''; $('#lib-path').value = ''; await loadLibs(); toast('媒体库已添加，建议立即增量扫描'); }
+  else toast(d.message || '添加失败');
+};
+
+/* ---------- 网络状态 ---------- */
+function setNet(online) {
+  const el = $('#net');
+  el.textContent = online ? '在线' : '离线 · 缓存可播';
+  el.className = 'pill' + (online ? '' : ' off');
+  $('#side-net').textContent = online ? 'NAS 已连接' : 'NAS 离线';
+  $('#st-net').textContent = online ? '在线' : '离线（缓存可播）';
+}
+window.addEventListener('online', () => setNet(true));
+window.addEventListener('offline', () => setNet(false));
+window.addEventListener('beforeunload', () => { saveState(true); reportDiag('unload'); });
+setInterval(() => reportDiag('heartbeat'), 30000);
+
+/* ---------- 视图切换（桌面导航 / 移动 Tab / 沉浸页） ---------- */
+function setTab(tab) {
+  document.body.dataset.tab = tab;
+  $$('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tabBtn === tab));
+}
+$$('.tabbar button').forEach((b) => b.onclick = () => setTab(b.dataset.tabBtn));
+$$('[data-nav]').forEach((b) => b.onclick = () => {
+  const nav = b.dataset.nav;
+  $$('[data-nav]').forEach((x) => x.classList.remove('on'));
+  b.classList.add('on');
+  if (nav === 'lib' || nav === 'scan') {
+    setTab('lib');
+    if (nav === 'scan') $('#scan-panel').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } else if (nav === 'listen') {
+    setTab('listen');
+    window.scrollTo(0, 0);
+    document.querySelector('.content').scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    setTab('listen');
+    $('#list-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+});
+
+let imOpen = false;
+function openImmersive() {
+  if (!nowTrack) { toast('先选一集开始播放'); return; }
+  imOpen = true;
+  $('#immersive').classList.add('on');
+  try { history.pushState({ im: Date.now() }, ''); } catch {}
+}
+function closeImmersive(fromPop) {
+  if (!imOpen) return;
+  imOpen = false;
+  $('#immersive').classList.remove('on');
+  if (!fromPop) { try { history.back(); } catch {} }
+}
+$('#im-close').onclick = () => closeImmersive(false);
+window.addEventListener('popstate', () => { if (imOpen) closeImmersive(true); });
+
+/* ---------- 启动 ---------- */
+async function loadAppDir() {
+  try {
+    const r = await api('/api/app-dir');
+    const d = r.data || {};
+    const cur = d.override || d.host_lib || '';
+    if ($('#dir-input') && cur) $('#dir-input').value = cur;
+    if ($('#st-dir')) $('#st-dir').textContent = cur ? cur.replace(/^\/vol[0-9]+\/1000\//, '我的文件/') : '—';
+    if ($('#dir-hint')) $('#dir-hint').textContent = `容器内挂载点：${d.container_lib || '/media/audiobook'}${d.override ? '（自定义，重启后生效）' : ''}`;
+    if ($('#side-lib-path') && cur) $('#side-lib-path').textContent = cur.replace(/^\/vol[0-9]+\/1000\//, '我的文件/');
+  } catch {}
+}
+document.addEventListener('click', async (e) => {
+  if (e.target && e.target.id === 'dir-save') {
+    const v = ($('#dir-input') && $('#dir-input').value || '').trim();
+    if (!v) { toast('请先填写目录，例如 /vol1/1000/AudioBook'); return; }
+    try {
+      const r = await api('/api/app-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host_path: v }) });
+      if (r.code === 0) { toast('已保存，请到应用中心重启「开元听书」生效'); await loadAppDir(); }
+      else toast(r.message || '保存失败');
+    } catch (err) { toast('保存失败：' + err.message); }
+  }
+});
+
+(async function init() {
+  // 主题：本地记忆优先，其次服务端（跨设备同步）
+  let theme = 'a';
+  try { theme = localStorage.getItem(THEME_KEY) || 'a'; } catch {}
+  const urlTheme = new URLSearchParams(location.search).get('theme');
+  if (urlTheme && THEMES.some((x) => x.id === urlTheme)) theme = urlTheme;
+  applyTheme(theme, false);
+  try {
+    const s = await api('/api/settings');
+    if (s && s.data && s.data.ui_theme) {
+      const local = (() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })();
+      if (!local) applyTheme(s.data.ui_theme, false);
+    }
+  } catch {}
+  try { await idb.open(); } catch (e) { persistErr({ at: Date.now(), code: 'IDB_OPEN_FAIL', msg: String(e), onLine: navigator.onLine }); reportDiag('init-fail', { code: 'IDB_OPEN_FAIL', msg: String(e) }); }
+  try { await loadLibs(); } catch (e) { persistErr({ at: Date.now(), code: 'LOAD_LIBS_FAIL', msg: String(e) }); }
+  try { await loadAppDir(); } catch {}
+  try { await loadTracks(); } catch (e) { persistErr({ at: Date.now(), code: 'LOAD_TRACKS_FAIL', msg: String(e) }); }
+  try { await loadJobs(); } catch (e) { persistErr({ at: Date.now(), code: 'LOAD_JOBS_FAIL', msg: String(e) }); }
+  try {
+    const ps = await api('/api/play-state');
+    const t = ps.data.track;
+    if (t) {
+      restoring = true;
+      await playTrack(t, { autoplay: false, positionMs: ps.data.position_ms, source: 'resume' });
+      restoring = false;
+      renderNow();
+      renderProgress();
+      refreshIndex();
+    }
+  } catch {}
+  renderProgress();
+  setNet(navigator.onLine);
+  setTab('listen');
+})();
+</script>
+</body>
+</html>

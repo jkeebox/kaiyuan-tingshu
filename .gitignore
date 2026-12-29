@@ -1,0 +1,4 @@
+data/
+*.fpk
+*.tar.gz
+node_modules/

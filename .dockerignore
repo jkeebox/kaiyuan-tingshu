@@ -1,0 +1,5 @@
+.git
+.github
+data
+*.fpk
+*.tar.gz
