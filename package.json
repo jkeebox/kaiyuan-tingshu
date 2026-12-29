@@ -1,6 +1,6 @@
 {
   "name": "kaiyuan-music",
-  "version": "0.1.0",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "description": "开元听书：多库 / 增量扫描 / 标签解析 / 失效软标记 / Web 播放",
