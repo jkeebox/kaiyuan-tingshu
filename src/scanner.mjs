@@ -201,7 +201,9 @@ export async function runScan({ mode = 'incremental', libraryIds = [], triggered
       }
     }
 
-    if (mode === 'verify' || mode === 'full') {
+    /* 失效检测：三种扫描都做一遍（只 stat，成本极低）。
+     * v1.1.2 之前只有 verify/full 会跑，日常点「增量扫描」删掉/改名的文件仍显示有效，成了点了播不出的幽灵条目。 */
+    if (mode === 'incremental' || mode === 'verify' || mode === 'full') {
       const rows = db.prepare('SELECT * FROM tracks WHERE library_id IN (' + libIds.map(() => '?').join(',') + ')')
         .all(...libIds);
       for (const t of rows) await verifyTrack(t, counts);
