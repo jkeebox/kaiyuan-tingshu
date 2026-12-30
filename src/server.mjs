@@ -357,6 +357,9 @@ async function serveStatic(req, res) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    // 兼容飞牛网关前缀 /app/<name>/...，剥掉前缀后按原有路由处理
+    const _pm = req.url.match(/^\/app\/[^\/]+(\/.*)?$/);
+    if (_pm) req.url = _pm[1] || '/';
     const u = new URL(req.url, 'http://x');
     if (u.pathname.startsWith('/api/')) {
       for (const r of routes) {

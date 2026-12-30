@@ -883,8 +883,11 @@ gainDb = Math.max(0, Math.min(12, Math.round(gainDb)));
 let srcPref = localStorage.getItem(SRC_KEY) === 'orig' ? 'orig' : 'norm';
 let actx = null, gainNode = null, limiterNode = null, graphOn = false;
 
+// 网关（飞牛 /app/<name>）与直连都要能工作：所有接口按当前页面的目录前缀拼地址
+const KY_BASE = (() => { const p = location.pathname; return p.endsWith('/') ? p : p.replace(/[^/]*$/, ''); })();
+const kyU = p => { const s = String(p); return s.startsWith(KY_BASE) ? s : KY_BASE + s.replace(/^\/+/, ''); };
 function streamURL(id) {
-  return '/api/tracks/' + id + '/stream' + (srcPref === 'orig' ? '?v=orig' : '');
+  return kyU('/api/tracks/' + id + '/stream' + (srcPref === 'orig' ? '?v=orig' : ''));
 }
 function renderGainUI() {
   const txt = (gainDb > 0 ? '+' : '') + gainDb;
@@ -987,11 +990,11 @@ function reportDiag(type, extra) {
   if (type !== 'heartbeat' && now - lastDiagAt < 1000) return;
   lastDiagAt = now;
   const body = { type, state: diagState(), ...extra, jump: jumpLog.slice(-5), err: errLog.slice(-5) };
-  fetch('/api/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  fetch(kyU('/api/diag'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
 }
 
 async function api(path, opts) {
-  const r = await fetch(path, opts);
+  const r = await fetch(kyU(path), opts);
   return r.json();
 }
 function toast(msg) {
