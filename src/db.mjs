@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 const __dir = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR || join(__dir, '..', 'data');
 mkdirSync(DATA_DIR, { recursive: true });
-const DB_PATH = process.env.DB_PATH || join(DATA_DIR, 'kaiyuan-music.db');
+const DB_PATH = process.env.DB_PATH || join(DATA_DIR, 'kaiyuan-tingshu.db');
 
-// 兼容旧库文件名：kaiyuan-music.db 不存在时，把原 music-next.db（含 -wal/-shm）改名过来，保留播放进度与曲目 ID
+// 兼容旧库文件名：kaiyuan-tingshu.db 不存在时，把更早的 kaiyuan-music.db / music-next.db（含 -wal/-shm）改名过来，保留播放进度与曲目 ID
 if (!process.env.DB_PATH && !existsSync(DB_PATH)) {
   const legacy = join(DATA_DIR, 'music-next.db');
   if (existsSync(legacy)) {

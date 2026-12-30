@@ -72,3 +72,11 @@ docker build -t kaiyuan-tingshu:local .
 
 - 本项目代码来自作者自用需求（上下班路上听书），接口很朴素：`/api/libraries`、`/api/tracks`、`/api/scan`、`/api/play-state` 等，详见 `src/server.mjs`。
 - 界面是单文件 `web/index.html`，无构建步骤、无 CDN 依赖，离线可用。
+
+## 更新记录
+
+### v1.1.0（2026-12-30）
+
+- 锁屏 / 后台继续播放：播放时申请屏幕唤醒锁（Wake Lock），听书期间屏幕不自动熄灭；接入 Media Session（曲目信息、上一集/下一集/暂停/快进快退），锁屏或切到后台后音频继续播放，锁屏界面可直接控制，暂停或播完自动释放唤醒锁。
+- 安卓/鸿蒙浏览器若把网页音频接入 Web Audio 增益链路，锁屏时系统会挂起 AudioContext 导致断音；Docker 版默认不做网页增益（可用服务端标准化音源），飞牛商店版不提供网页增益，因此锁屏可继续播放。
+

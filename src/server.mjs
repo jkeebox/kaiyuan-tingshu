@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { promises as fs } from 'node:fs';
+import { promises as fs, createReadStream } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, getSetting, setSetting, allSettings } from './db.mjs';
@@ -9,8 +9,8 @@ import { ffprobeAvailable } from './meta.mjs';
 const __dir = dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = join(__dir, '..', 'web');
 const PORT = Number(process.env.PORT || 10530);
-const HOST_LIB = (process.env.KY_HOST_LIB || '').trim();
-const CFG_DIR = (process.env.KY_CFG_DIR || '/app/cfg').trim();
+// 响度标准化副本根目录（与媒体库同构，缺文件自动回落原始音源）
+const NORM_ROOT = process.env.NORM_ROOT || '/media/audiobook-norm';
 
 const MIME = {
   mp3: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg', m4a: 'audio/mp4',
@@ -55,12 +55,10 @@ function safeJson(s, dflt) { try { return JSON.parse(s); } catch { return dflt; 
 const routes = [];
 function route(method, pattern, handler) { routes.push({ method, pattern, handler }); }
 
-route('GET', /^\/api\/health$/, async (req, res) => sendJSON(res, 200, { code: 0, message: 'ok', data: { status: 'ok', scanning: isScanning(), ffprobe: await ffprobeAvailable() } }));
+route('GET', /^\/api\/health$/, async (req, res) => sendJSON(res, 200, { code: 0, message: 'ok', data: { status: 'ok', scanning: isScanning(), ffprobe: await ffprobeAvailable(), norm_root: NORM_ROOT } }));
 
 route('GET', /^\/api\/settings$/, async (req, res) => {
   const data = allSettings();
-  data.host_lib = HOST_LIB;
-  data.container_lib = (process.env.KY_DEFAULT_LIB || '').trim();
   data.track_count = db.prepare("SELECT COUNT(*) c FROM tracks WHERE status='active'").get().c;
   data.missing_count = db.prepare("SELECT COUNT(*) c FROM tracks WHERE status='missing'").get().c;
   sendJSON(res, 200, { code: 0, message: 'ok', data });
@@ -69,26 +67,6 @@ route('GET', /^\/api\/settings$/, async (req, res) => {
 route('PUT', /^\/api\/settings$/, async (req, res, body) => {
   for (const [k, v] of Object.entries(body)) setSetting(k, v);
  sendJSON(res, 200, { code: 0, message: 'ok', data: allSettings() });
-});
-
-route('GET', /^\/api\/app-dir$/, async (req, res) => {
-  let override = '';
-  try { override = (await fs.readFile(`${CFG_DIR}/audio_dir`, 'utf8')).trim(); } catch { /* 未设置 */ }
-  sendJSON(res, 200, { code: 0, data: { host_lib: HOST_LIB, container_lib: (process.env.KY_DEFAULT_LIB || '').trim(), override } });
-});
-
-route('POST', /^\/api\/app-dir$/, async (req, res, body) => {
-  const p = String((body && body.host_path) || '').trim().replace(/\/+$/, '');
-  if (!/^\/vol[0-9]+\/1000\/[^\/]/.test(p)) {
-    return sendJSON(res, 400, { code: 400, message: '请填存储空间下的绝对路径，例如 /vol1/1000/AudioBook' });
-  }
-  try {
-    await fs.mkdir(CFG_DIR, { recursive: true });
-    await fs.writeFile(`${CFG_DIR}/audio_dir`, p + '\n');
-  } catch (e) {
-    return sendJSON(res, 500, { code: 500, message: '写入失败：' + e.message });
-  }
-  sendJSON(res, 200, { code: 0, message: 'ok', data: { override: p, need_restart: true } });
 });
 
 route('GET', /^\/api\/libraries$/, async (req, res) => sendJSON(res, 200, { code: 0, data: { items: libraryWithCounts() } }));
@@ -266,71 +244,119 @@ route('GET', /^\/api\/scan\/jobs\/(\d+)$/, async (req, res, body, m) => {
   sendJSON(res, 200, { code: 0, data: { job, events } });
 });
 
+// 媒体库内的相对路径 → 标准化副本路径（统一转成 .mp3）
+function normPathFor(track) {
+  try {
+    const lib = db.prepare('SELECT root_path FROM libraries WHERE id=?').get(track.library_id);
+    if (!lib || !lib.root_path) return null;
+    let rel = String(track.path || '');
+    if (!rel.startsWith(lib.root_path)) return null;
+    rel = rel.slice(lib.root_path.length).replace(/^[/\\]+/, '');
+    rel = rel.replace(/\.[^./\\]+$/, '') + '.mp3';
+    return join(NORM_ROOT, rel);
+  } catch { return null; }
+}
+
 route('GET', /^\/api\/tracks\/(\d+)\/stream$/, async (req, res, body, m) => {
   const track = db.prepare('SELECT * FROM tracks WHERE id=?').get(Number(m[1]));
   if (!track) return sendJSON(res, 404, { code: 404, message: 'track not found' });
-  let st;
-  try { st = await fs.stat(track.path); } catch { return sendJSON(res, 404, { code: 404, message: 'file missing' }); }
 
-  const type = MIME[track.ext] || 'application/octet-stream';
+  // 默认给响度标准化副本（-16 LUFS），?v=orig 强制原始音源
+  let filePath = track.path;
+  let type = MIME[track.ext] || 'application/octet-stream';
+  let variant = 'orig';
+  if (!/[?&]v=orig(&|$)/.test(req.url)) {
+    const cand = normPathFor(track);
+    if (cand) {
+      try {
+        const cst = await fs.stat(cand);
+        if (cst.size > 0) { filePath = cand; type = 'audio/mpeg'; variant = 'norm'; } 
+      } catch {}
+    }
+  }
+
+  let st;
+  try { st = await fs.stat(filePath); } catch { return sendJSON(res, 404, { code: 404, message: 'file missing' }); }
+
+  const total = st.size;
+  // 真流式：用 createReadStream 边读边发，避免整曲 Buffer 分配与首字节被整文件读盘阻塞
+  let start = 0, end = total - 1, code = 200;
   const range = req.headers.range;
   if (range) {
     const mm = /bytes=(\d*)-(\d*)/.exec(range);
-    let start = mm[1] ? Number(mm[1]) : 0;
-    let end = mm[2] ? Number(mm[2]) : st.size - 1;
-    if (isNaN(start)) start = 0;
-    if (isNaN(end) || end >= st.size) end = st.size - 1;
-    if (start > end) { res.writeHead(416); return res.end(); }
-    const chunk = Buffer.alloc(end - start + 1);
-    const fd = await fs.open(track.path, 'r');
-    const { bytesRead } = await fd.read(chunk, 0, chunk.length, start);
-    await fd.close();
-    const body = bytesRead < chunk.length ? chunk.subarray(0, bytesRead) : chunk;
-    res.writeHead(206, {
-      'Content-Type': type, 'Content-Length': body.length,
-      'Content-Range': `bytes ${start}-${start + bytesRead - 1}/${st.size}`, 'Accept-Ranges': 'bytes'
-    });
-    return res.end(body);
+    if (mm) {
+      if (mm[1]) {
+        start = Number(mm[1]);
+        if (mm[2]) end = Number(mm[2]);
+      } else if (mm[2]) {
+        // 后缀范围：bytes=-N 表示最后 N 字节
+        start = Math.max(0, total - Number(mm[2]));
+        end = total - 1;
+      }
+      if (isNaN(start) || start < 0) start = 0;
+      if (isNaN(end) || end >= total) end = total - 1;
+      if (start > end || start >= total) {
+        res.writeHead(416, { 'Content-Range': `bytes */${total}`, 'Accept-Ranges': 'bytes' });
+        return res.end();
+      }
+      code = 206;
+    }
   }
-  const data = await fs.readFile(track.path);
-  res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Accept-Ranges': 'bytes' });
-  res.end(data);
+  if (total === 0) { res.writeHead(200, { 'Content-Type': type, 'Content-Length': 0 }); return res.end(); }
+
+  const headers = {
+    'Content-Type': type,
+    'Content-Length': end - start + 1,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=0',
+    'X-Audio-Variant': variant
+  };
+  if (code === 206) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+  res.writeHead(code, headers);
+  const stream = createReadStream(filePath, { start, end });
+  stream.on('error', () => { try { res.destroy(); } catch {} });
+  res.on('close', () => { try { stream.destroy(); } catch {} });
+  stream.pipe(res);
 });
 
 // ---------- 静态前端 ----------
+// 版本探针：取 index.html 的 mtime 当 build 号，前端发现变化就自动重载，避免"改了却一直是旧脚本"
+const WEB_INDEX = join(WEB_DIR, 'index.html');
+let verCache = { at: 0, build: '' };
+async function webBuild() {
+  const now = Date.now();
+  if (verCache.build && now - verCache.at < 3000) return verCache.build;
+  try { const st = await fs.stat(WEB_INDEX); verCache = { at: now, build: String(Math.round(st.mtimeMs)) }; }
+  catch { verCache = { at: now, build: '0' }; }
+  return verCache.build;
+}
+route('GET', /^\/api\/ver$/, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  sendJSON(res, 200, { code: 0, data: { build: await webBuild() } });
+});
+
 async function serveStatic(req, res) {
   let p = req.url.split('?')[0];
   if (p === '/') p = '/index.html';
   const file = join(WEB_DIR, p);
   try {
-    let data = await fs.readFile(file);
+    const data = await fs.readFile(file);
     const ext = extname(file).slice(1);
-    if (ext === 'html') {
-      let ov = '';
-      try { ov = (await fs.readFile(`${CFG_DIR}/audio_dir`, 'utf8')).trim(); } catch { /* 未设置 */ }
-      const hostPath = ov || HOST_LIB || '';
-      const hint = hostPath.replace(/^\/vol[0-9]+\/1000\//, '我的文件/');
-      data = Buffer.from(String(data)
-        .split('__KY_DIR__').join(hostPath)
-        .split('__KY_HINT__').join(hint)
-        .split('__KY_BASE__').join((process.env.KY_BASE || '').trim()), 'utf8');
-    }
     const mime = ext === 'html' ? 'text/html; charset=utf-8' : ext === 'js' ? 'text/javascript' : 'text/plain';
-    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma': 'no-cache',
+      'Expires': '0'
+    });
     res.end(data);
   } catch {
     res.writeHead(404); res.end('not found');
   }
 }
 
-/* 网关模式：/app/<appname>/ 前缀由前端带上来，服务端这里剥掉，路由仍按 /api/* 匹配 */
-const BASE_PREFIX = (process.env.KY_BASE || '').replace(/\/+$/, '');
-
-async function handleRequest(req, res) {
+const server = http.createServer(async (req, res) => {
   try {
-    if (BASE_PREFIX && (req.url === BASE_PREFIX || req.url.startsWith(BASE_PREFIX + '/'))) {
-      req.url = req.url.slice(BASE_PREFIX.length) || '/';
-    }
     const u = new URL(req.url, 'http://x');
     if (u.pathname.startsWith('/api/')) {
       for (const r of routes) {
@@ -344,59 +370,6 @@ async function handleRequest(req, res) {
   } catch (e) {
     sendJSON(res, 500, { code: 500, message: e.message });
   }
-}
+});
 
-/* 打包版引导：KY_DEFAULT_LIB 指定的目录在库表为空时自动建库；KY_AUTO_SCAN=1 时启动后自动增量扫描 */
-const DEFAULT_LIB = (process.env.KY_DEFAULT_LIB || '').trim();
-const AUTO_SCAN = String(process.env.KY_AUTO_SCAN || '') === '1';
-
-async function bootstrap() {
-  try {
-    if (DEFAULT_LIB) {
-      const empty = (db.prepare('SELECT COUNT(*) AS c FROM libraries').get()?.c || 0) === 0;
-      const st = await fs.stat(DEFAULT_LIB).catch(() => null);
-      if (empty && st && st.isDirectory()) {
-        db.prepare(`INSERT INTO libraries(name, root_path, allowed_ext, excluded, skip_start_sec, skip_end_sec)
-          VALUES (?, ?, ?, ?, ?, ?)`)
-          .run('有声书', DEFAULT_LIB, 'mp3,flac,ogg,m4a,wav,opus,aac,ape,wma', '[]', 0, 0);
-        console.log(`[bootstrap] 已创建默认书库：${DEFAULT_LIB}`);
-      }
-    }
-    if (AUTO_SCAN) {
-      const libs = db.prepare('SELECT id FROM libraries WHERE enabled=1').all();
-      if (libs.length && !isScanning()) {
-        runScan({ mode: 'incremental', libraryIds: libs.map((l) => l.id), triggeredBy: 'boot' })
-          .then((r) => console.log('[bootstrap] 自动扫描完成：', JSON.stringify(r).slice(0, 200)))
-          .catch((e) => console.log('[bootstrap] 自动扫描失败：', e.message));
-      }
-    }
-  } catch (e) {
-    console.log('[bootstrap] 跳过：', e.message);
-  }
-}
-
-const server = http.createServer(handleRequest);
-
-let booted = false;
-function onListening(where) {
-  console.log(`kaiyuan-audiobooks listening on ${where}`);
-  if (booted) return;
-  booted = true;
-  bootstrap();
-}
-
-/* 同时对外提供两条通道：TCP 端口（默认 10530）与可选 unix socket（飞牛网关模式） */
-const SOCKET = (process.env.KY_SOCKET || '').trim();
-if (SOCKET) {
-  (async () => {
-    try { await fs.rm(SOCKET, { force: true }); } catch { /* 旧 socket 残留 */ }
-    const sockServer = http.createServer(handleRequest);
-    sockServer.on('error', (e) => console.log(`[socket] ${e.message}`));
-    sockServer.listen(SOCKET, async () => {
-      try { await fs.chmod(SOCKET, 0o666); } catch { /* 忽略 */ }
-      onListening(`unix:${SOCKET}`);
-    });
-  })();
-}
-
-server.listen(PORT, () => onListening(`:${PORT}`));
+server.listen(PORT, () => console.log(`kaiyuan-audiobooks listening on :${PORT}`));
