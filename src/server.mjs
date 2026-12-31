@@ -15,6 +15,8 @@ const CN_LIB = (process.env.KY_DEFAULT_LIB || '').trim();
 /* 展示用：容器内默认库路径映射回宿主可见路径 */
 function hostOf(p) { const v = String(p || ''); if (CN_LIB && v === CN_LIB && HOST_LIB) return HOST_LIB; return v; }
 const CFG_DIR = (process.env.KY_CFG_DIR || '/app/cfg').trim();
+/* 响度标准化副本目录（可选）：空 = 全部按原始音源播 */
+const NORM_ROOT = (process.env.KY_NORM_ROOT || '').trim();
 /* 版本号：界面里不再写死，统一取 package.json（打包版由 manifest 同步升级） */
 let PKG_VERSION = '';
 try { PKG_VERSION = String(JSON.parse(await fs.readFile(join(__dir, '..', 'package.json'), 'utf8')).version || ''); } catch { PKG_VERSION = ''; }
@@ -415,13 +417,58 @@ route('GET', /^\/api\/scan\/jobs\/(\d+)$/, async (req, res, body, m) => {
   sendJSON(res, 200, { code: 0, data: { job, events } });
 });
 
+/* 媒体库内相对路径 → 标准化副本路径（副本统一为 .mp3） */
+function normPathFor(track) {
+  if (!NORM_ROOT) return null;
+  try {
+    const lib = db.prepare('SELECT root_path FROM libraries WHERE id=?').get(track.library_id);
+    if (!lib || !lib.root_path) return null;
+    let rel = String(track.path || '');
+    if (!rel.startsWith(lib.root_path)) return null;
+    rel = rel.slice(lib.root_path.length).replace(/^[/\\]+/, '');
+    rel = rel.replace(/\.[^./\\]+$/, '') + '.mp3';
+    return join(NORM_ROOT, rel);
+  } catch { return null; }
+}
+
+/* 前端定位用：build 取 index.html 的 mtime，页面换了就自动重载；norm 表示有没有标准化副本 */
+let verCache = { at: 0, build: '' };
+async function webBuild() {
+  const now = Date.now();
+  if (verCache.build && now - verCache.at < 3000) return verCache.build;
+  try { const st = await fs.stat(join(WEB_DIR, 'index.html')); verCache = { at: now, build: String(Math.round(st.mtimeMs)) }; }
+  catch { verCache = { at: now, build: '0' }; }
+  return verCache.build;
+}
+async function hasNorm() {
+  if (!NORM_ROOT) return false;
+  try { const st = await fs.stat(NORM_ROOT); return st.isDirectory(); } catch { return false; }
+}
+route('GET', /^\/api\/ver$/, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  sendJSON(res, 200, { code: 0, data: { build: await webBuild(), version: PKG_VERSION, norm: await hasNorm() } });
+});
+
 route('GET', /^\/api\/tracks\/(\d+)\/stream$/, async (req, res, body, m) => {
   const track = db.prepare('SELECT * FROM tracks WHERE id=?').get(Number(m[1]));
   if (!track) return sendJSON(res, 404, { code: 404, message: 'track not found' });
-  let st;
-  try { st = await fs.stat(track.path); } catch { return sendJSON(res, 404, { code: 404, message: 'file missing' }); }
 
-  const type = MIME[track.ext] || 'application/octet-stream';
+  /* 默认播响度标准化副本（-16 LUFS 左右，听书不至于比音乐小一截）；?v=orig 强制原始音源 */
+  let filePath = track.path;
+  let type = MIME[track.ext] || 'application/octet-stream';
+  let variant = 'orig';
+  if (!/[?&]v=orig(&|$)/.test(req.url)) {
+    const cand = normPathFor(track);
+    if (cand) {
+      try {
+        const cst = await fs.stat(cand);
+        if (cst.size > 0) { filePath = cand; type = 'audio/mpeg'; variant = 'norm'; }
+      } catch { /* 没副本就用原片 */ }
+    }
+  }
+
+  let st;
+  try { st = await fs.stat(filePath); } catch { return sendJSON(res, 404, { code: 404, message: 'file missing' }); }
   const range = req.headers.range;
   if (range) {
     const mm = /bytes=(\d*)-(\d*)/.exec(range);
@@ -431,18 +478,19 @@ route('GET', /^\/api\/tracks\/(\d+)\/stream$/, async (req, res, body, m) => {
     if (isNaN(end) || end >= st.size) end = st.size - 1;
     if (start > end) { res.writeHead(416); return res.end(); }
     const chunk = Buffer.alloc(end - start + 1);
-    const fd = await fs.open(track.path, 'r');
+    const fd = await fs.open(filePath, 'r');
     const { bytesRead } = await fd.read(chunk, 0, chunk.length, start);
     await fd.close();
     const body2 = bytesRead < chunk.length ? chunk.subarray(0, bytesRead) : chunk;
     res.writeHead(206, {
       'Content-Type': type, 'Content-Length': body2.length,
-      'Content-Range': `bytes ${start}-${start + bytesRead - 1}/${st.size}`, 'Accept-Ranges': 'bytes'
+      'Content-Range': `bytes ${start}-${start + bytesRead - 1}/${st.size}`, 'Accept-Ranges': 'bytes',
+      'X-Audio-Variant': variant
     });
     return res.end(body2);
   }
-  const data = await fs.readFile(track.path);
-  res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Accept-Ranges': 'bytes' });
+  const data = await fs.readFile(filePath);
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Accept-Ranges': 'bytes', 'X-Audio-Variant': variant });
   res.end(data);
 });
 
@@ -499,6 +547,7 @@ const BASE_PREFIX = (process.env.KY_BASE || '').replace(/\/+$/, '');
 
 const PUBLIC_API = [
   /^\/api\/health$/,
+  /^\/api\/ver$/,
   /^\/api\/auth\/status$/,
   /^\/api\/auth\/setup$/,
   /^\/api\/auth\/login$/,
