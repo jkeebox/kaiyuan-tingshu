@@ -295,10 +295,9 @@
   .pb-gain { display: flex; align-items: center; gap: 6px; }
   .pb-gain .g { width: 62px; flex: 0 0 auto; }
   .pb-gain b { color: var(--text); font-variant-numeric: tabular-nums; font-size: 10.5px; }
-  .pb-srcbtn { border: 1px solid var(--line); color: var(--muted); background: transparent; border-radius: 6px; padding: 4px 8px; font-size: 10.5px; }
-  .pb-srcbtn.orig { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
   .pb-gbtn { border: 1px solid var(--line); color: var(--muted); background: transparent; border-radius: 6px; padding: 3px 6px; font-size: 10px; font-variant-numeric: tabular-nums; }
   .pb-gbtn.on { color: var(--accent); border-color: var(--accent); }
+  .pb-gbtn:disabled { opacity: .55; cursor: default; }
 
   /* 提示 */
   .toast {
@@ -725,7 +724,7 @@
         <button class="pb-play" id="btn-toggle" aria-label="播放/暂停">▶</button>
         <button class="pb-btn" id="btn-next" title="下一集">⏭</button>
         <button class="pb-pick" id="pb-pick" title="选集 / 跳集">选集 <b id="pb-pick-no">—</b></button>
-        <button class="pb-gbtn" id="btn-gain" title="响度增益：点按在 0/3/6/9/12 dB 之间切换（带限幅，不改原文件）">＋6dB</button>
+        <button class="pb-gbtn" id="btn-gain" title="响度增益：点按在 0/3/6/9/12 dB 之间切换（软限幅，不改原文件）">＋6dB</button>
       </div>
       <div class="pb-seek">
         <span class="t" id="cur-time">0:00</span>
@@ -739,11 +738,10 @@
         <span class="pb-skip">片尾
           <span class="ctl"><button data-skip="end" data-dir="-1">−</button><input id="skip-end-b" type="number" min="0" value="0"><button data-skip="end" data-dir="1">+</button></span>s
         </span>
-        <span class="pb-gain" title="响度增益：只提升播放电平，不改原文件；带限幅防削波">增益
+        <span class="pb-gain" title="响度增益：只提升播放电平，不改原文件；软限幅防削波">增益
           <input id="gain" class="g" type="range" min="0" max="12" step="1" value="6">
           <b id="gain-val">+6</b>dB
         </span>
-        <button class="pb-srcbtn" id="btn-src" title="切换 响度已标准化 / 原始未处理 音源">音源 · 标准化</button>
         <button class="sleep-btn" id="btn-sleeper-b">⏱ 定时关闭</button>
       </div>
     </div>
@@ -856,7 +854,6 @@ let endedHandled = false;
 let currentTrackId = 0;
 let autoForwarded = false;
 let seeking = false;
-const inflight = new Map();
 const fallbackCount = new Map();
 let lastDiagAt = 0;
 let curObjectUrl = null;
@@ -882,21 +879,47 @@ function persistErr(entry) {
 }
 window.__errLog = errLog;
 
-const audio = $('#player');
+let audio = $('#player');
+/* 播放元素可切换：audioMain 挂过 Web Audio 增益图（MediaElementSource 一旦绑定不可解绑），
+   audioDirect 是纯直通元素，锁屏/后台导致音频图被挂起时接管播放，保证不中断。 */
+const audioMain = audio;
+let audioDirect = null, directOn = false;
+window.__kySwapping = false;
+const __audioHandlers = [];
+function onAudio(type, fn, opts) {
+  __audioHandlers.push({ type: type, fn: fn, opts: opts });
+  audio.addEventListener(type, fn, opts);
+}
+function rebindAudio(el) {
+  for (const h of __audioHandlers) { try { audio.removeEventListener(h.type, h.fn, h.opts); } catch (e) {} }
+  audio = el;
+  for (const h of __audioHandlers) { try { audio.addEventListener(h.type, h.fn, h.opts); } catch (e) {} }
+}
 
 /* ---------- 响度增益 + 限幅 ----------
    有声书多为 -17～-20 LUFS，音乐库常被压到 -7～-10 LUFS，同一格系统音量下听书显小。
    <audio>.volume 上限只有 1.0，所以这里用 Web Audio 增益抬电平，再串一级限幅防削波。
    只改播放端电平，不动 NAS 上的原始文件。 */
 const GAIN_KEY = 'ts.gainDb';
-const SRC_KEY = 'ts.srcPref';
 // 注意：localStorage 取不到时 getItem 返回 null，而 Number(null) === 0，必须先判空再转数
 const rawGain = localStorage.getItem(GAIN_KEY);
 let gainDb = (rawGain === null || rawGain === '') ? 0 : Number(rawGain);
 if (!Number.isFinite(gainDb)) gainDb = 0;
 gainDb = Math.max(0, Math.min(12, Math.round(gainDb)));
-let srcPref = localStorage.getItem(SRC_KEY) === 'orig' ? 'orig' : 'norm';
-let actx = null, gainNode = null, limiterNode = null, graphOn = false;
+let actx = null, gainNode = null, preNode = null, shaperNode = null, graphOn = false;
+/* 软限幅整形器：增益后峰值不硬削波。
+   输入域 ±SHAPER_RANGE（覆盖 +12dB≈3.98），SHAPER_KNEE 以下保持线性，以上 tanh 软饱和到 1.0。
+   不用 DynamicsCompressor：它带自动 make-up 且阈值 -1.5dB/ratio 20，实测会把 +dB 提升几乎全吃回去。 */
+const SHAPER_RANGE = 4, SHAPER_KNEE = 0.8, SHAPER_MAX = 0.97;
+function softClipCurve() {
+  const n = 4096, c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = ((i / (n - 1)) * 2 - 1) * SHAPER_RANGE;
+    const m = Math.abs(a), s = a < 0 ? -1 : 1;
+    c[i] = m <= SHAPER_KNEE ? a : s * (SHAPER_KNEE + (SHAPER_MAX - SHAPER_KNEE) * Math.tanh((m - SHAPER_KNEE) / (SHAPER_MAX - SHAPER_KNEE)));
+  }
+  return c;
+}
 
 // 网关（飞牛 /app/<name>）与直连都要能工作：所有接口按当前页面的目录前缀拼地址
 // 接口地址自适配：直连根路径、飞牛网关 /app/<name>/、Docker 面板代理路径都能工作
@@ -930,29 +953,43 @@ const kyU = p => {
   return s0.startsWith(KY_BASE) ? s0 : KY_BASE + s0.replace(/^\/+/, '');
 };
 function streamURL(id) {
-  return kyU('/api/tracks/' + id + '/stream' + (srcPref === 'orig' ? '?v=orig' : ''));
+  return kyU('/api/tracks/' + id + '/stream');
 }
 function renderGainUI() {
   const txt = (gainDb > 0 ? '+' : '') + gainDb;
   const v = $('#gain-val'); if (v) v.textContent = txt;
   const s = $('#gain'); if (s && Number(s.value) !== gainDb) s.value = String(gainDb);
   const i = $('#gain-i'); if (i && Number(i.value) !== gainDb) i.value = String(gainDb);
-  const b = $('#btn-gain'); if (b) { b.textContent = '＋' + gainDb + 'dB'; b.classList.toggle('on', gainDb > 0); }
+  const b = $('#btn-gain');
+  if (b) {
+    if (directOn) {
+      b.textContent = '直通';
+      b.classList.remove('on');
+      b.disabled = true;
+      b.title = '锁屏/后台降级中：暂不走网页增益，回到前台后自动恢复';
+    } else {
+      b.textContent = '＋' + gainDb + 'dB';
+      b.classList.toggle('on', gainDb > 0);
+      b.disabled = false;
+      b.title = '响度增益：点按在 0/3/6/9/12 dB 之间切换（软限幅，不改原文件）';
+    }
+  }
+  if (s) s.disabled = directOn;
+  if (i) i.disabled = directOn;
+  $$('[data-gain]').forEach((btn) => { btn.disabled = directOn; });
 }
 function applyGain() {
-  if (!graphOn || !actx) return;
+  if (!graphOn || !actx || !gainNode) return;
   gainNode.gain.value = Math.pow(10, gainDb / 20);
-  try { gainNode.disconnect(); } catch {}
-  try { limiterNode.disconnect(); } catch {}
-  if (gainDb > 0) { gainNode.connect(limiterNode); limiterNode.connect(actx.destination); }
-  else { gainNode.connect(actx.destination); }
+  // 预衰减 1/SHAPER_RANGE，把 ±SHAPER_RANGE 的实际幅度映射进整形器 [-1,1] 输入域
+  if (preNode) preNode.gain.value = 1 / SHAPER_RANGE;
   renderGainUI();
 }
 let __graphPending = false;
 function __dropGraph(msg) {
   graphOn = false;
   try { if (actx) actx.close(); } catch {}
-  actx = null; gainNode = null; limiterNode = null;
+  actx = null; gainNode = null; preNode = null; shaperNode = null;
   try { reportDiag('audiograph', { msg: msg }); } catch {}
   if (gainDb > 0) {
     gainDb = 0;
@@ -976,16 +1013,19 @@ function ensureGraph() {
     // 关键：上下文没跑起来之前绝不挂 MediaElementSource——一旦挂上就再也回不到直通，会表现为“缓冲正常但进度不动”
     if (actx.state !== 'running') { __dropGraph('ctx-' + actx.state + '-bypass'); return false; }
     try {
-      const src = actx.createMediaElementSource(audio);
+      // 只绑主元素：直通元素永不进图，降级时才能真正绕开音频图
+      const src = actx.createMediaElementSource(audioMain);
       gainNode = actx.createGain();
-      limiterNode = actx.createDynamicsCompressor();
-      limiterNode.threshold.value = -1.5;
-      limiterNode.knee.value = 0;
-      limiterNode.ratio.value = 20;
-      limiterNode.attack.value = 0.002;
-      limiterNode.release.value = 0.12;
+      preNode = actx.createGain();
+      shaperNode = actx.createWaveShaper();
+      shaperNode.curve = softClipCurve();
+      try { shaperNode.oversample = '2x'; } catch (e) {}
       src.connect(gainNode);
+      gainNode.connect(preNode);
+      preNode.connect(shaperNode);
+      shaperNode.connect(actx.destination);
       graphOn = true;
+      try { actx.onstatechange = () => { try { checkGraphHealth('state'); } catch (e) {} }; } catch (e) {}
       applyGain();
       renderGainUI();
       // 挂图后 6 秒回看：真的卡住就上报，交给看门狗处理
@@ -1017,23 +1057,6 @@ function setGainDb(v) {
   renderGainUI();
   return gainDb;
 }
-function renderSrcPref() {
-  const b = $('#btn-src');
-  if (b) {
-    b.textContent = '音源 · ' + (srcPref === 'orig' ? '原始' : '标准化');
-    b.classList.toggle('orig', srcPref === 'orig');
-  }
-}
-function switchSrcPref() {
-  srcPref = srcPref === 'orig' ? 'norm' : 'orig';
-  try { localStorage.setItem(SRC_KEY, srcPref); } catch {}
-  renderSrcPref();
-  toast('音源 · ' + (srcPref === 'orig' ? '原始未处理（偏小属正常）' : '响度已标准化 -16 LUFS'));
-  if (!nowTrack) return;
-  const pos = Math.round((audio.currentTime || 0) * 1000);
-  const wasPlaying = !audio.paused && !audio.ended;
-  playTrack(nowTrack, { positionMs: pos, autoplay: wasPlaying && userGestureOK, forceStream: true });
-}
 /* 2026-12-30 自动播放收紧：任何无用户手势的起播一律拦掉 */
 var userGestureOK = false;
 (function () {
@@ -1042,27 +1065,104 @@ var userGestureOK = false;
     document.addEventListener(ev, mark, { capture: true, passive: true });
   });
 })();
+/* ---------- 锁屏/后台自动降级：音频图被挂起时切到纯直通元素续播 ----------
+   增益图一旦挂上 MediaElementSource 就无法解绑，图被系统挂起时主元素会无声。
+   这里在检测到图不可用时把播放无缝切到不挂图的直通元素，回到前台且图恢复后再切回增益。 */
+function ensureDirectEl() {
+  if (audioDirect) return audioDirect;
+  const el = document.createElement('audio');
+  el.id = 'player-direct';
+  el.setAttribute('playsinline', '');
+  el.setAttribute('webkit-playsinline', '');
+  el.preload = 'auto';
+  el.style.display = 'none';
+  try { audioMain.after(el); } catch (e) { document.body.appendChild(el); }
+  audioDirect = el;
+  return el;
+}
+function swapAudio(toDirect) {
+  const from = audio;
+  const to = toDirect ? ensureDirectEl() : audioMain;
+  if (!to || from === to) return false;
+  const wasPlaying = !from.paused && !from.ended;
+  const pos = from.currentTime || 0;
+  const rate = from.playbackRate || 1;
+  const src = from.currentSrc || from.src || '';
+  const resumeMs = from._resumeMs || 0;
+  const target = pos > 0 ? pos : (resumeMs > 0 ? resumeMs / 1000 : 0);
+  window.__kySwapping = true;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    window.__kySwapping = false;
+    try { renderGainUI(); } catch (e) {}
+  };
+  try {
+    try { from.pause(); } catch (e) {}
+    rebindAudio(to);
+    directOn = !!toDirect;
+    try { to.playbackRate = rate; } catch (e) {}
+    to._resumeMs = 0;
+    if (src) { try { to.src = src; } catch (e) {} }
+    const seek = () => {
+      try { if (target > 0) to.currentTime = target; } catch (e) {}
+      finish();
+      if (wasPlaying) { try { const p = to.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    };
+    if (to.readyState >= 1) seek(); else to.addEventListener('loadedmetadata', seek, { once: true });
+    setTimeout(finish, 3000);
+  } catch (e) { finish(); return false; }
+  return true;
+}
+let __degradeAt = 0;
+function checkGraphHealth(tag) {
+  try {
+    if (directOn) {
+      // 已降级：回到前台且图能恢复运行时切回增益
+      if (document.visibilityState !== 'visible' || !actx || gainDb <= 0) return;
+      if (actx.state !== 'running') { try { const p = actx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} return; }
+      if (swapAudio(false)) {
+        try { reportDiag('graph-restore', { tag: tag }); } catch (e) {}
+        try { toast('已恢复网页增益'); } catch (e) {}
+      }
+      return;
+    }
+    if (!graphOn || !actx) return;
+    if (actx.state === 'running') { __degradeAt = 0; return; }
+    if (audio.paused || audio.ended) return;   // 没在播就不折腾
+    try { const p = actx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+    if (!__degradeAt) { __degradeAt = Date.now(); return; }
+    if (Date.now() - __degradeAt < 1500) return;
+    __degradeAt = 0;
+    if (swapAudio(true)) {
+      try { reportDiag('graph-degrade', { tag: tag, ctx: actx ? actx.state : 'none' }); } catch (e) {}
+      try { toast('锁屏/后台：已降级为直通播放，回到前台自动恢复增益'); } catch (e) {}
+    }
+  } catch (e) {}
+}
 // 首次真实手势里创建音频图（WebView 要求用户手势才能解锁 AudioContext）
 const __unlockAudio = () => {
+  if (directOn) return;
   if (!actx) { if (gainDb > 0) { try { ensureGraph(); } catch {} } return; }
   if (actx.state === 'suspended') actx.resume().catch(() => {});
 };
 document.addEventListener('pointerdown', __unlockAudio, { capture: true, passive: true });
 document.addEventListener('touchstart', __unlockAudio, { capture: true, passive: true });
 document.addEventListener('click', __unlockAudio, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { setTimeout(() => { try { checkGraphHealth('vis'); } catch (e) {} }, 300); });
+setInterval(() => { try { checkGraphHealth('tick'); } catch (e) {} }, 1500);
 // 播放兜底：万一上下文被挂起，起播时再唤醒一次
-audio.addEventListener('play', () => { if (actx && actx.state === 'suspended') actx.resume().catch(() => {}); });
+onAudio('play', () => { if (actx && actx.state === 'suspended') actx.resume().catch(() => {}); });
+const __setGain = (v) => { setGainDb(v); if (gainDb > 0 && !directOn) ensureGraph(); };
 const gainSlider = $('#gain');
-if (gainSlider) gainSlider.addEventListener('input', (e) => { setGainDb(e.target.value); if (gainDb > 0) ensureGraph(); });
+if (gainSlider) gainSlider.addEventListener('input', (e) => { __setGain(e.target.value); });
 const gainInput = $('#gain-i');
-if (gainInput) gainInput.addEventListener('change', (e) => { setGainDb(e.target.value); if (gainDb > 0) ensureGraph(); });
-$$('[data-gain]').forEach((btn) => btn.addEventListener('click', () => { setGainDb(gainDb + Number(btn.dataset.gain)); if (gainDb > 0) ensureGraph(); }));
+if (gainInput) gainInput.addEventListener('change', (e) => { __setGain(e.target.value); });
+$$('[data-gain]').forEach((btn) => btn.addEventListener('click', () => { __setGain(gainDb + Number(btn.dataset.gain)); }));
 const gainBtn = $('#btn-gain');
-if (gainBtn) gainBtn.addEventListener('click', () => { setGainDb(gainDb >= 12 ? 0 : gainDb + 3); if (gainDb > 0) ensureGraph(); });
-const srcBtn = $('#btn-src');
-if (srcBtn) srcBtn.addEventListener('click', () => { if (gainDb > 0) ensureGraph(); switchSrcPref(); });
+if (gainBtn) gainBtn.addEventListener('click', () => { __setGain(gainDb >= 12 ? 0 : gainDb + 3); });
 renderGainUI();
-renderSrcPref();
 function diagState() {
   const t = nowTrack;
   let buf = 0;
@@ -1184,10 +1284,16 @@ const idb = {
   db: null,
   open() {
     return new Promise((resolve, reject) => {
-      // v2：离线缓存随响度标准化换代，避免继续播旧的“小音量”副本
-      const req = indexedDB.open('kaiyuan-tingshu-cache-v2', 1);
+      // v3：缓存只存原始文件（v2 里可能存的是标准化副本，必须作废）
+      const req = indexedDB.open('kaiyuan-tingshu-cache-v3', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('items', { keyPath: 'track_id' });
-      req.onsuccess = () => { this.db = req.result; resolve(); };
+      req.onsuccess = () => {
+        this.db = req.result; resolve();
+        // 清掉旧版缓存库：里面可能存着已废弃的标准化副本
+        ['kaiyuan-tingshu-cache', 'kaiyuan-tingshu-cache-v1', 'kaiyuan-tingshu-cache-v2'].forEach((n) => {
+          try { indexedDB.deleteDatabase(n); } catch (e) {}
+        });
+      };
       req.onerror = () => reject(req.error);
     });
   },
@@ -1227,25 +1333,6 @@ async function trimCache(keepIds) {
     for (const id of all) if (!keepIds.includes(id)) await idb.del(id);
   } catch {}
 }
-function cacheTrack(track) {
-  if (!track || srcPref === 'orig') return Promise.resolve(null);
-  if (inflight.has(track.id)) return inflight.get(track.id);
-  const p = (async () => {
-    const hit = await idb.get(track.id);
-    if (hit) return null;
-    const resp = await fetch(streamURL(track.id));
-    if (!resp.ok) throw new Error('缓存拉取失败 ' + resp.status);
-    const blob = await resp.blob();
-    await idb.put({ track_id: track.id, blob, mime: resp.headers.get('content-type') || 'audio/mpeg', size: blob.size, at: Date.now() });
-    const idx = tracks.findIndex((t) => t.id === track.id);
-    const keep = idx >= 0 ? tracks.slice(Math.max(0, idx - 1), idx + 2).map((t) => t.id) : [track.id];
-    await trimCache(keep);
-    return null;
-  })();
-  inflight.set(track.id, p);
-  p.finally(() => inflight.delete(track.id));
-  return p;
-}
 async function cachedBlob(track) {
   const hit = await idb.get(track.id).catch(() => null);
   if (!hit) return null;
@@ -1253,8 +1340,7 @@ async function cachedBlob(track) {
 }
 async function resolveSource(track, forceStream) {
   // 已缓存整曲优先本地播放：切歌/回听秒开，不再等网络首字节
-  // 原始音源模式跳过离线缓存，避免把标准化副本当原片播
-  if (!forceStream && srcPref !== 'orig') {
+  if (!forceStream) {
     const hit = await idb.get(track.id).catch(() => null);
     if (hit && hit.blob && hit.blob.size > 0) {
       try { return URL.createObjectURL(hit.blob); } catch {}
@@ -1262,6 +1348,12 @@ async function resolveSource(track, forceStream) {
   }
   if (!navigator.onLine) return null;
   return streamURL(track.id);
+}
+/* 当前集是否真的在用离线缓存：文案按实际情况显示，不再说假话 */
+let curCached = false;
+function refreshCurCached(blobSrc) {
+  curCached = !!blobSrc;
+  try { renderProgress(); } catch (e) {}
 }
 
 /* ---------- 下一章预取（消除章节之间的等待） ---------- */
@@ -1299,25 +1391,34 @@ async function primeNext(cur, delayMs) {
   if (pfAbort) { try { pfAbort.abort(); } catch {} pfAbort = null; }
   const ac = new AbortController();
   pfAbort = ac;
+  const clear = () => { if (pfAbort === ac) pfAbort = null; };   // 任何提前退出都要放掉占位，否则补做预取永远等不到
   if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
-  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) return;
+  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) { clear(); return; }
   const n = await nextTrackOf(cur);
-  if (!n || n.id === curId) return;
-  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) return;
+  if (!n || n.id === curId) { clear(); return; }
+  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) { clear(); return; }
   let blob = null;
-  const hit = srcPref === 'orig' ? null : await idb.get(n.id).catch(() => null);
+  const hit = await idb.get(n.id).catch(() => null);
   if (hit && hit.blob && hit.blob.size > 0) blob = hit.blob;
   if (!blob) {
+    // 弱网/缓冲不足时不让预取抢带宽：下一集整曲（十几 MB）与当前流并发会把当前流饿死，
+    // 外网播放中转圈断流多半由此而来。已缓存的整曲不受影响。
+    if (__netWeak || bufferedAhead() < 20) {
+      try { reportDiag('prefetch-skip', { weak: __netWeak, ahead: Math.round(bufferedAhead()) }); } catch (e) {}
+      clear();
+      return;
+    }
     try {
       const resp = await fetch(streamURL(n.id), { signal: ac.signal });
-      if (!resp.ok) return;
+      if (!resp.ok) { clear(); return; }
       blob = await resp.blob();
       idb.put({ track_id: n.id, blob, mime: resp.headers.get('content-type') || 'audio/mpeg', size: blob.size, at: Date.now() }).catch(() => {});
-    } catch { return; }
+    } catch { clear(); return; }
   }
-  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) return;
+  if (ac.signal.aborted || !nowTrack || nowTrack.id !== curId) { clear(); return; }
   if (pf.url) { try { URL.revokeObjectURL(pf.url); } catch {} }
   pf = { id: n.id, url: URL.createObjectURL(blob), track: n, srcId: curId };
+  clear();
   const idx = tracks.findIndex((t) => t.id === curId);
   if (idx >= 0) trimCache(tracks.slice(Math.max(0, idx - 1), idx + 3).map((t) => t.id)).catch(() => {});
 }
@@ -1339,6 +1440,7 @@ function fastSwapNext(curId) {
   renderNow();
   audio.src = got.url;
   audio._resumeMs = 0;
+  refreshCurCached(got.url.startsWith('blob:'));
   playAudio();
   refreshIndex();
   primeNext(t, 5000).catch(() => {});
@@ -1556,7 +1658,7 @@ function renderNow() {
   $('#im-meta').textContent = t ? `${showTitle(t)} · MP3 · 本地 NAS · 离线缓存已就绪` : '有声书 · 本地 NAS';
   if (t) {
     $('#hero-title').textContent = ep.no ? `${libName} · 第 ${ep.no} 集` : (ep.title || t.file_name);
-    $('#hero-meta').textContent = `上次停在 ${ep.no ? ep.no + ' 集 ' : ''}${fmtSec(curSec())} · 本地媒体库 ${lib ? lib.root_path : ''} · 已加入离线缓存`;
+    $('#hero-meta').textContent = `上次停在 ${ep.no ? ep.no + ' 集 ' : ''}${fmtSec(curSec())} · 本地媒体库 ${lib ? lib.root_path : ''} · ${curCached ? '已加入离线缓存' : '在线播放'}`;
     $('#crumb-tail').textContent = `剧集目录 · 断点续播至第 ${ep.no || '—'} 集`;
     const idx = tracks.findIndex((x) => x.id === t.id);
     const plain = !$('#filter-q').value && !$('#filter-lib').value && statusFilter === 'active';
@@ -1586,7 +1688,7 @@ function renderProgress() {
   if (nowTrack && $('#hero-meta')) {
     const _ep = parseEp(nowTrack.file_name);
     const _lib = libOf(nowTrack.library_id) || libs[0] || null;
-    $('#hero-meta').textContent = `上次停在 ${_ep.no ? _ep.no + ' 集 ' : ''}${fmtSec(cur)} · 本地媒体库 ${_lib ? _lib.root_path : ''} · 已加入离线缓存`;
+    $('#hero-meta').textContent = `上次停在 ${_ep.no ? _ep.no + ' 集 ' : ''}${fmtSec(cur)} · 本地媒体库 ${_lib ? _lib.root_path : ''} · ${curCached ? '已加入离线缓存' : '在线播放'}`;
   }
   const pct = dur > 0 ? Math.min(100, cur / dur * 100) : 0;
   $('#cur-time').textContent = fmtSec(cur);
@@ -1664,6 +1766,7 @@ async function playTrack(t, opts = {}) {
   }
   curObjectUrl = src.startsWith('blob:') ? src : null;
   audio.src = src;
+  refreshCurCached(curObjectUrl);
   try { renderNow(); } catch (e) {}
   autoForwarded = false;
   const __resumeFrom = (['list', 'ep-jump', 'undo', 'toggle', 'manual'].includes(opts.source)) ? posGet(t.id) : 0;
@@ -1692,6 +1795,84 @@ function playAudio() {
   return p;
 }
 
+/* ---------- 2026-12-31 外网/弱网缓冲韧性 ----------
+   外网播放中转圈断流的根因：①下一集整曲预取与当前流并发抢带宽；②断流后没有任何自愈。
+   这里补：缓冲水位感知、预取让路、断流自动重连（保留进度、Range 续播、退避重试）。 */
+let __netWeak = false, __weakAt = 0, __weakRepAt = 0, __reconn = 0, __reconnAt = 0, __waitingAt = 0, __tick = 0;
+function bufferedAhead(el) {
+  try {
+    const a = el || audio, t = a.currentTime || 0, b = a.buffered;
+    for (let i = 0; i < b.length; i++) {
+      if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
+    }
+  } catch (e) {}
+  return 0;
+}
+function isStreamSrc() { const s = audio.currentSrc || audio.src || ''; return !!s && s.indexOf('blob:') !== 0; }
+function markWeak(why) {
+  const first = !__netWeak;
+  __netWeak = true; __weakAt = Date.now();
+  if (pfAbort) { try { pfAbort.abort(); } catch (e) {} pfAbort = null; }   // 预取立刻让路，把带宽还给当前流
+  if (first || Date.now() - __weakRepAt > 10000) {
+    __weakRepAt = Date.now();
+    try { reportDiag('net-weak', { why: why, ahead: Math.round(bufferedAhead()), src: isStreamSrc() ? 'stream' : 'blob' }); } catch (e) {}
+  }
+}
+function waitBuffer(minSec, maxMs) {
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    const iv = setInterval(() => {
+      let ok = false;
+      try { ok = audio.readyState >= 3 && bufferedAhead() >= minSec; } catch (e) {}
+      if (ok || Date.now() - t0 >= maxMs) { clearInterval(iv); resolve(ok); }
+    }, 250);
+  });
+}
+async function reconnectStream(why) {
+  if (!nowTrack || !isStreamSrc()) return false;
+  if (Date.now() - __reconnAt < 3000) return false;
+  __reconnAt = Date.now();
+  if (__reconn >= 5) { try { reportDiag('reconnect-giveup', { why: why, n: __reconn }); } catch (e) {} return false; }
+  __reconn++;
+  const pos = audio.currentTime || 0;
+  const wasPlaying = !audio.paused && !audio.ended;
+  const url = streamURL(nowTrack.id);
+  window.__kyReconnecting = true;
+  try { audio.pause(); } catch (e) {}
+  audio._resumeMs = Math.round(pos * 1000);
+  try { audio.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'r=' + Date.now(); } catch (e) {}   // 破中间缓存，强制重发 Range
+  try { reportDiag('reconnect', { why: why, pos: Math.round(pos), n: __reconn }); } catch (e) {}
+  const ok = await waitBuffer(3, 6000);
+  window.__kyReconnecting = false;
+  __waitingAt = 0;
+  if (wasPlaying) { try { playAudio(); } catch (e) {} }
+  __watchPos = -1; __watchAt = Date.now();
+  return ok;
+}
+onAudio('waiting', () => { if (audio.paused || audio.ended) return; if (!__waitingAt) __waitingAt = Date.now(); });   // 起播缓冲是常态，先只记时间
+onAudio('stalled', () => { if (!audio.paused && !audio.ended) { if (!__waitingAt) __waitingAt = Date.now(); markWeak('stalled'); } });
+onAudio('playing', () => { __waitingAt = 0; });
+setInterval(() => {
+  try {
+    __tick++;
+    if (__netWeak && Date.now() - __weakAt > 300000) __netWeak = false;          // 5 分钟无异常即视为网络恢复
+    if (__reconn > 0 && !audio.paused && bufferedAhead() > 10 && Date.now() - __reconnAt > 20000) __reconn = 0;
+    if (audio.paused || audio.ended || !nowTrack) { __waitingAt = 0; return; }
+    if (document.visibilityState === 'hidden') return;
+    if (__waitingAt) {
+      if (bufferedAhead() >= 1.5) { __waitingAt = 0; return; }                    // 缓冲回来了
+      const waited = Date.now() - __waitingAt;
+      if (waited >= 3000 && !__netWeak) markWeak('waiting-3s');                   // 持续 3 秒还空才判弱网，避免起播缓冲误伤预取
+      if (waited >= 9000) { __waitingAt = Date.now(); reconnectStream('waiting-timeout'); }
+      return;
+    }
+    // 之前因让路被跳过的预取：缓冲充足且网络恢复后补一次
+    if (__tick % 15 === 0 && !__netWeak && !pf.url && !pfAbort && bufferedAhead() >= 30) {
+      primeNext(nowTrack, 0).catch(() => {});
+    }
+  } catch (e) {}
+}, 1000);
+
 /* 2026-12-31 卡播看门狗 */
 let __watchPos = -1, __watchAt = Date.now();
 setInterval(() => {
@@ -1704,9 +1885,22 @@ setInterval(() => {
     const stuckFor = Date.now() - __watchAt;
     if (stuckFor < 8000) return;
     if (actx && actx.state === 'suspended') { actx.resume().catch(() => {}); }
+    // 网络流且缓冲已空：优先断流重连（保留进度），而不是等更久或重载页面
+    if (isStreamSrc() && bufferedAhead() < 1.5) {
+      __watchPos = -1; __watchAt = Date.now();
+      reconnectStream('watchdog');
+      return;
+    }
     if (stuckFor < 16000) return;
     try { reportDiag('stall', { pos: Math.round(t), ready: audio.readyState, graph: graphOn, ctx: actx ? actx.state : 'none' }); } catch {}
-    if (graphOn) {
+    if (graphOn && !directOn) {
+      // 音频图导致卡播：先切到纯直通元素续播，切不动才回退到旧的重载方案
+      try { reportDiag('stall-degrade', { pos: Math.round(t), ready: audio.readyState, ctx: actx ? actx.state : 'none' }); } catch {}
+      if (swapAudio(true)) {
+        __watchPos = -1; __watchAt = Date.now();
+        try { toast('播放受阻：已切换为直通播放'); } catch (e) {}
+        return;
+      }
       try { localStorage.setItem(GAIN_KEY, '0'); } catch {}
       __watchAt = Date.now() + 999999;
       location.reload();
@@ -1841,12 +2035,12 @@ function applyStartSeek() {
 }
 
 /* 事件绑定：播放器 */
-audio.addEventListener('loadedmetadata', () => { applyStartSeek(); renderProgress(); });
-audio.addEventListener('canplay', applyStartSeek);
-audio.addEventListener('play', renderProgress);
-audio.addEventListener('pause', () => { renderProgress(); saveState(); });
-audio.addEventListener('ended', renderProgress);
-audio.addEventListener('timeupdate', () => {
+onAudio('loadedmetadata', () => { applyStartSeek(); renderProgress(); });
+onAudio('canplay', applyStartSeek);
+onAudio('play', renderProgress);
+onAudio('pause', () => { if (window.__kySwapping || window.__kyReconnecting) return; renderProgress(); saveState(); });
+onAudio('ended', renderProgress);
+onAudio('timeupdate', () => {
   renderProgress();
   if (autoForwarded) return;
   const t = nowTrack;
@@ -1868,7 +2062,7 @@ audio.addEventListener('timeupdate', () => {
   }
   if (Date.now() - lastSaveAt > 5000) saveState();
 });
-audio.addEventListener('ended', () => {
+onAudio('ended', () => {
   if (autoForwarded) return;
   const t = nowTrack;
   if (!t || t.id !== currentTrackId) return;
@@ -1888,7 +2082,8 @@ audio.addEventListener('ended', () => {
   reportDiag('jump', { source: 'ended' });
   step(1);
 });
-audio.addEventListener('error', async () => {
+onAudio('error', async () => {
+  if (window.__kySwapping || window.__kyReconnecting) return;
   if (autoForwarded) return;
   const code = audio.error ? audio.error.code : null;
   if (code === 1) return;
@@ -2288,14 +2483,14 @@ window.addEventListener('popstate', () => { if (imOpen) closeImmersive(true); })
     try { navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; } catch (e) {}
   }
 
-  audio.addEventListener('play', () => { wantAwake = true; acquireWakeLock(); updateMetadata(); updatePlayState(); });
-  audio.addEventListener('playing', () => { updatePlayState(); updatePosition(); });
-  audio.addEventListener('pause', () => { releaseWakeLock(); updatePlayState(); });
-  audio.addEventListener('ended', () => { releaseWakeLock(); updatePlayState(); });
-  audio.addEventListener('loadedmetadata', () => { updateMetadata(); updatePosition(); });
+  onAudio('play', () => { wantAwake = true; acquireWakeLock(); updateMetadata(); updatePlayState(); });
+  onAudio('playing', () => { updatePlayState(); updatePosition(); });
+  onAudio('pause', () => { if (window.__kySwapping || window.__kyReconnecting) return; releaseWakeLock(); updatePlayState(); });
+  onAudio('ended', () => { releaseWakeLock(); updatePlayState(); });
+  onAudio('loadedmetadata', () => { updateMetadata(); updatePosition(); });
 
   let lastPosAt = 0;
-  audio.addEventListener('timeupdate', () => {
+  onAudio('timeupdate', () => {
     const now = Date.now();
     if (now - lastPosAt < 4000) return;
     lastPosAt = now;
@@ -2322,102 +2517,15 @@ window.addEventListener('popstate', () => { if (imOpen) closeImmersive(true); })
 
 
 
-/* ---------- 后台/锁屏播放模式（2026-12-30 增加） ---------- */
-(function () {
-  const KEY = 'ts.bgMode';
-  let bg = false;
-  try { bg = localStorage.getItem(KEY) === '1'; } catch (e) {}
-  const origEnsure = ensureGraph;
-  ensureGraph = function () { if (bg) return false; return origEnsure(); };
-  let btn = null;
-  function render() {
-    if (!btn) return;
-    btn.textContent = '后台播放 · ' + (bg ? '开' : '关');
-    btn.classList.toggle('on', bg);
-    const g = $('#gain'); if (g) g.disabled = bg;
-  }
-  function mount() {
-    const srcBtn = $('#btn-src');
-    if (!srcBtn || btn) return;
-    btn = document.createElement('button');
-    btn.id = 'btn-bg';
-    btn.className = 'pb-srcbtn';
-    btn.title = '开启后不再走网页增益链路，锁屏/后台更容易继续播放（音量取服务端标准化电平）';
-    srcBtn.after(btn);
-    btn.addEventListener('click', () => {
-      bg = !bg;
-      try { localStorage.setItem(KEY, bg ? '1' : '0'); } catch (e) {}
-      try { if (!audio.paused) saveState(true); } catch (e) {}
-      toast(bg ? '后台播放模式已开启，正在重载…' : '后台播放模式已关闭，正在重载…');
-      setTimeout(() => location.reload(), 400);
-    });
-    render();
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  setTimeout(mount, 800);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && actx && actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
-  });
-})();
-
-
-/* ---------- 后台/锁屏播放开关（沉浸页 + 设置页 2026-12-30） ---------- */
-(function () {
-  const KEY = 'ts.bgMode';
-  let on = false;
-  try { on = localStorage.getItem(KEY) === '1'; } catch (e) {}
-  function label() { return '🔒 锁屏继续播放 · ' + (on ? '开' : '关'); }
-  function toggle() {
-    on = !on;
-    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
-    try { if (!audio.paused) saveState(true); } catch (e) {}
-    try { toast(on ? '已开启：跳过网页增益，锁屏后继续播放（音量取标准化电平）' : '已关闭：恢复网页增益，锁屏可能断音'); } catch (e) {}
-    setTimeout(() => location.reload(), 500);
-  }
-  function makeBtn(id) {
-    const b = document.createElement('button');
-    b.id = id;
-    b.className = 'sleep-btn';
-    b.style.marginTop = '10px';
-    b.textContent = label();
-    if (on) b.classList.add('on');
-    b.addEventListener('click', toggle);
-    return b;
-  }
-  function mount() {
-    const imPrefs = document.querySelector('.im-prefs');
-    if (imPrefs && !document.getElementById('btn-bg-im')) {
-      const anchor = document.getElementById('btn-sleeper-i');
-      const b = makeBtn('btn-bg-im');
-      if (anchor) anchor.after(b); else imPrefs.appendChild(b);
-    }
-    const heroPrefs = document.querySelector('.hero-prefs');
-    if (heroPrefs && !document.getElementById('btn-bg-hero')) {
-      const a = document.getElementById('btn-sleeper');
-      const b = makeBtn('btn-bg-hero');
-      if (a) a.after(b); else heroPrefs.appendChild(b);
-    }
-    // 去重：每个偏好面板只保留一个「锁屏继续播放」按钮
-    document.querySelectorAll('.im-prefs, .hero-prefs').forEach((box) => {
-      const keep = box.querySelector('[id^="btn-bg"]');
-      box.querySelectorAll('.sleep-btn').forEach((el) => {
-        const isBg = el.id.indexOf('btn-bg') === 0 || el.textContent.indexOf('锁屏继续播放') === 0;
-        if (isBg && el !== keep) el.remove();
-      });
-    });
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  setTimeout(mount, 600);
-})();
-
 /* ---------- 2026-12-31 PC 锁屏/切后台后自动续播 ---------- */
 (function () {
   window.__kyWantPlay = false;
   let hidAt = Date.now();
   let lastTry = 0;
-  audio.addEventListener('play', () => { window.__kyWantPlay = true; });
-  audio.addEventListener('ended', () => { window.__kyWantPlay = false; });
-  audio.addEventListener('pause', () => {
+  onAudio('play', () => { window.__kyWantPlay = true; });
+  onAudio('ended', () => { window.__kyWantPlay = false; });
+  onAudio('pause', () => {
+    if (window.__kySwapping || window.__kyReconnecting) return;
     // 页面可见时的手动暂停才算“不想听了”；锁屏/后台导致的暂停保留续播意愿
     if (document.visibilityState === 'visible') window.__kyWantPlay = false;
     // 之前压着的版本刷新，此刻补上（延迟 1.5s 确认不是换集瞬间的假暂停）

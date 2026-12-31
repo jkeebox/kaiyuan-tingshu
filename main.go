@@ -21,11 +21,7 @@ func env(key, def string) string {
 }
 
 func main() {
-	// 同时兼容商店容器（KY_*）与早期 compose（NORM_ROOT / KY_AUTO_SCAN_MIN）
-	norm := strings.TrimSpace(os.Getenv("KY_NORM_ROOT"))
-	if norm == "" {
-		norm = strings.TrimSpace(os.Getenv("NORM_ROOT"))
-	}
+	// 兼容商店容器（KY_*）与早期 compose（KY_AUTO_SCAN_MIN）
 	autoScan := strings.TrimSpace(os.Getenv("KY_AUTO_SCAN")) == "1"
 	autoMin, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("KY_AUTO_SCAN_MIN")))
 	if autoMin > 0 {
@@ -36,7 +32,6 @@ func main() {
 		DataDir:    env("DATA_DIR", "/app/data"),
 		DBPath:     strings.TrimSpace(os.Getenv("DB_PATH")),
 		CfgDir:     env("KY_CFG_DIR", "/app/cfg"),
-		NormRoot:   norm,
 		Socket:     strings.TrimSpace(os.Getenv("KY_SOCKET")),
 		Base:       strings.TrimSpace(os.Getenv("KY_BASE")),
 		HostLib:    strings.TrimSpace(os.Getenv("KY_HOST_LIB")),

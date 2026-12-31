@@ -11,7 +11,6 @@ type Config struct {
 	DataDir     string
 	DBPath      string
 	CfgDir      string
-	NormRoot    string
 	Socket      string
 	Base        string
 	HostLib     string

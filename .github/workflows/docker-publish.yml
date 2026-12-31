@@ -22,6 +22,19 @@ jobs:
           V=$(cat VERSION | tr -d '[:space:]')
           echo "version=$V" >> "$GITHUB_OUTPUT"
 
+      - name: Compute tags
+        id: tags
+        run: |
+          TAGS="ghcr.io/${{ github.repository }}:latest"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAGS=$(printf '%s\nghcr.io/%s:%s' "$TAGS" "${{ github.repository }}" "${{ steps.ver.outputs.version }}")
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$TAGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
@@ -39,8 +52,6 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: APPVER=${{ steps.ver.outputs.version }}
-          tags: |
-            ghcr.io/${{ github.repository }}:${{ steps.ver.outputs.version }}
-            ghcr.io/${{ github.repository }}:latest
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

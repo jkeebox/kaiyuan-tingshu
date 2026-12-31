@@ -217,7 +217,7 @@ func registerRoutes(c *Config) {
 	// ver
 	apiGet("/api/ver", func(c *Config, w http.ResponseWriter, r *http.Request, _ []string) {
 		w.Header().Set("Cache-Control", "no-store")
-		okJSON(w, map[string]any{"build": BuildID, "version": AppVersion, "norm": c.NormRoot != ""})
+		okJSON(w, map[string]any{"build": BuildID, "version": AppVersion})
 	})
 
 	// auth
