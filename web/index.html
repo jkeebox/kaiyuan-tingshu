@@ -1798,7 +1798,7 @@ function playAudio() {
 /* ---------- 2026-12-31 外网/弱网缓冲韧性 ----------
    外网播放中转圈断流的根因：①下一集整曲预取与当前流并发抢带宽；②断流后没有任何自愈。
    这里补：缓冲水位感知、预取让路、断流自动重连（保留进度、Range 续播、退避重试）。 */
-let __netWeak = false, __weakAt = 0, __weakRepAt = 0, __reconn = 0, __reconnAt = 0, __waitingAt = 0, __tick = 0;
+let __netWeak = false, __weakAt = 0, __weakRepAt = 0, __reconn = 0, __reconnAt = 0, __waitingAt = 0, __tick = 0, __seekAt = 0;
 function bufferedAhead(el) {
   try {
     const a = el || audio, t = a.currentTime || 0, b = a.buffered;
@@ -1850,7 +1850,7 @@ async function reconnectStream(why) {
   return ok;
 }
 onAudio('waiting', () => { if (audio.paused || audio.ended) return; if (!__waitingAt) __waitingAt = Date.now(); });   // 起播缓冲是常态，先只记时间
-onAudio('stalled', () => { if (!audio.paused && !audio.ended) { if (!__waitingAt) __waitingAt = Date.now(); markWeak('stalled'); } });
+onAudio('stalled', () => { if (!audio.paused && !audio.ended && Date.now() - __seekAt > 4000) { if (!__waitingAt) __waitingAt = Date.now(); markWeak('stalled'); } });
 onAudio('playing', () => { __waitingAt = 0; });
 setInterval(() => {
   try {
@@ -1859,6 +1859,7 @@ setInterval(() => {
     if (__reconn > 0 && !audio.paused && bufferedAhead() > 10 && Date.now() - __reconnAt > 20000) __reconn = 0;
     if (audio.paused || audio.ended || !nowTrack) { __waitingAt = 0; return; }
     if (document.visibilityState === 'hidden') return;
+    if (Date.now() - __seekAt < 6000) { __waitingAt = 0; return; }   // 跳转后的重新缓冲是常态，不判弱网也不重连
     if (__waitingAt) {
       if (bufferedAhead() >= 1.5) { __waitingAt = 0; return; }                    // 缓冲回来了
       const waited = Date.now() - __waitingAt;
@@ -2173,14 +2174,21 @@ $('#ep-dir').onclick = () => { closeEpSheet(); closeImmersive(false); setTab('li
 
 ['#seek', '#im-seek'].forEach((sel) => {
   const el = $(sel);
-  el.addEventListener('input', () => {
+  el.addEventListener('input', () => {            // 拖动中只动界面，不发 Range 请求（外网下逐次 seek 会互相打断）
     seeking = true;
     if (isFinite(audio.duration) && audio.duration > 0) {
-      audio.currentTime = el.value / 1000 * audio.duration;
-      renderProgress();
+      const t = el.value / 1000 * audio.duration;
+      $('#cur-time').textContent = fmtSec(t);
+      $('#im-cur').textContent = fmtSec(t);
     }
   });
-  el.addEventListener('change', () => { seeking = false; });
+  el.addEventListener('change', () => {            // 松手才真正跳一次
+    if (isFinite(audio.duration) && audio.duration > 0) {
+      __seekAt = Date.now(); __waitingAt = 0;
+      audio.currentTime = el.value / 1000 * audio.duration;
+    }
+    seeking = false;
+  });
 });
 
 /* ---------- 跳过秒数（整库级） ---------- */
