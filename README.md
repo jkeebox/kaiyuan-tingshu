@@ -13,7 +13,7 @@ docker run -d --name kaiyuan-tingshu \
   -v /vol1/1000/AudioBook:/media/audiobook \
   -v kaiyuan-tingshu-data:/app/data \
   -e TZ=Asia/Shanghai \
-  ghcr.io/jkeebox/kaiyuan-tingshu:latest
+  ghcr.io/jkeebox/kaiyuan-tingshu-1.1.3:1.1.3
 ```
 
 打开 `http://<你的NAS或服务器IP>:10800` 即可。首次启动会自动建库「有声书」，把音频文件丢进宿主机的 `/vol1/1000/AudioBook`，点「增量扫描」就出现在剧集目录里。
@@ -25,7 +25,7 @@ docker run -d --name kaiyuan-tingshu \
 ```yaml
 services:
   kaiyuan-tingshu:
-    image: ghcr.io/jkeebox/kaiyuan-tingshu:latest
+    image: ghcr.io/jkeebox/kaiyuan-tingshu-1.1.3:1.1.3
     container_name: kaiyuan-tingshu
     restart: unless-stopped
     ports:
