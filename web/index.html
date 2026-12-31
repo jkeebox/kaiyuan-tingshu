@@ -700,13 +700,13 @@
               <div class="kv"><span>当前库</span><b id="st-lib">—</b></div>
               <div class="kv"><span>有效剧集</span><b id="st-ok">—</b></div>
               <div class="kv"><span>离线缓存</span><b id="st-cache">当前集 + 下一集</b></div>
-              <div class="kv"><span>版本</span><b>开元听书 1.1.2 · 三配色</b></div>
+              <div class="kv"><span>版本</span><b id="ver-text">开元听书 · 三配色</b></div>
               <div class="kv"><span>反馈</span><b>jkeebox@qq.com</b></div>
             </div>
           </div>
           <div class="set-foot">
             <span class="who"><img class="coin" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAR8SURBVEhLtZZZbxtlFIbnluUvcENWe2yPx7N4NtuT1EvjpYmjqGQhtCVNHMjipG4WHKe2k7jZHBIIUFJaqahik+CiEuoNEn+CO8QFAgkk/sSLzjeOGyGSChWP9Eqj+Wa+5zujc95zOO7MpWnaS1Ymkjb6rGUtbpXVuPFMUUcyk+aoVysHmFRHtlr2N0T3oq0ui71yRpKkl89y2BWMmX1GMvKzlemBIxtW2oaZjsBINZQMQ0+GoZH6QkzByxaCCQtq3IQaN6DEHMkxHXKUpMFvq7/4rEC6CTMuh+JmKgIzbUNL0AYmgo0N1JgjthHbQId8SYNE6g0yBXpIKkSbpMAfIclMQliG2KMSFJ6wlOR8sdgrWsL63YGZ/ztMCEvwhSQG9Jrin5yRCPXTL2xGlrgAFtUvgKnnwnyWBK8VYO9wWsIqErBVkZ3CvGYDGIyZFUqQVsNIflsBRylP2dhqmMcUIUQaQEr9VsM8hghfRHaAVGOthvGGH74wAaMO8L/ASB4rAJchgDdFB/QcGK8TUGoAk2EGC9DmBPkHjADekAS34Ue3LqBD9WJoNIPh8SyMuAW37keX6oVLE9jGpxB6Tt849wLbgyNvJLsiiE31GDfhNp0Xu+kDU2TQUDKCgdEM3pocRm5mHLVKHg8OSzjYW8bsyiSuvHkFZsqGckmHEJKaEb4u82iXefDPgFqZvFGwFWSHU9ioLqCwOo3ZWzewVppGtTyHSnkBO7UlvL9bxGG9hO1aHkdb8/j6XglPHlawcXALxXoB5cP3sLA5j/xaDkvr09i8u4hHBysYHE6hTeLhsU6BfSEWIW+JGLmWxecPd/DgZBffPD7AyUdVVNcXUC0vYmurgJMPi/ji8DY+3V/Ek8c1fPWgioX5EUwujmFuPYdccQL5lRtYy4/hsPIufvr+GBvFHF7zdcFjBsBRiyEgJQolQG9/D+4d38HRQRn1+hrq9VXs761gc6uAz45L+PH+HTz9eB1Pv9zDD98d4fhoCddnh1DYnMHMdh7L2/NYrc1iuzaLD/YLqG7MIZqMsAh5AlI/oxZDaR5KhrG7cxullWlM50Zwc2oEb0+9gatjA8heTWHi5hD2qzP49n4Zn+wt4O7GDIpL1zE2nsboxCAGr/UjMRhjh1aiGsSIgi7Fi3aJh0vzsYA4apzUz8gFEgNRJLMxeHQn2yizSC5dQLfuY4k09c4wRscz0G0VApWEIcKri+hWveiQ+KY6FQ86FS/L3u6gj63zRgNIzZPqjAqT6uuioqaS6FC8cLEDnab+mQNqjqhEXARqiMB0YI5GAfLRF3GQC2GqE2WX4mGH42j+IJdpNYxEa01gq2GdMgF94ISIVKGBp9WwTplna5wQVtbIsFsNo8w9BWZplGs1rENyszXOHXG/KoTlP2iUey6s4fr/Cmuk/nkwqsu2gOsvNpfSkMqmLhrlzoO9QGSOCXjQJrkGmsOwx5IGhLD8a3PksxXmPjQW0O+m5knthUSuT0bMWwFmV+QgVNRUZ+wgGh1EcKIOkgO5f2v3dw0R52/yCg799s4TdgAAAABJRU5ErkJggg==">作者：jkeebox@qq.com，欢迎提交BUG</span>
-            <span class="ver">开元听书 1.1.2 · 三配色</span>
+            <span class="ver" id="ver-foot">开元听书 · 三配色</span>
           </div>
         </section>
       </div>
@@ -1699,6 +1699,8 @@ setInterval(() => {
     const t = audio.currentTime || 0;
     if (audio.paused || audio.ended || audio.readyState < 2) { __watchPos = t; __watchAt = Date.now(); return; }
     if (t !== __watchPos) { __watchPos = t; __watchAt = Date.now(); return; }
+    // 2026-12-31：锁屏/后台时后台定时器被浏览器节流，currentTime 采样会读成“不动”，必须先排除，否则会被误判成卡播并 reload
+    if (document.visibilityState === 'hidden') { __watchPos = -1; __watchAt = Date.now(); return; }
     const stuckFor = Date.now() - __watchAt;
     if (stuckFor < 8000) return;
     if (actx && actx.state === 'suspended') { actx.resume().catch(() => {}); }
@@ -2141,6 +2143,8 @@ async function checkWebVersion() {
     try { tried = sessionStorage.getItem('ky_ver_tried') || ''; } catch {}
     if (tried === b) return;   // 同一版本只自动刷一次，避免循环
     try { sessionStorage.setItem('ky_ver_tried', b); } catch {}
+    // 2026-12-31：正在播放时不刷新页面（刷新等于停播），等暂停后再刷
+    if (typeof audio !== 'undefined' && audio && !audio.paused && !audio.ended) { window.__kyVerPending = b; return; }
     saveState(true);
     location.reload();
   } catch {}
@@ -2302,7 +2306,7 @@ window.addEventListener('popstate', () => { if (imOpen) closeImmersive(true); })
     const ms = navigator.mediaSession;
     const safe = (name, fn) => { try { ms.setActionHandler(name, fn); } catch (e) {} };
     safe('play', () => { if (!userGestureOK) return; wantAwake = true; if (typeof playAudio === 'function') playAudio(); else audio.play(); });
-    safe('pause', () => { audio.pause(); });
+    safe('pause', () => { window.__kyWantPlay = false; audio.pause(); });
     safe('previoustrack', () => { if (typeof step === 'function') step(-1); });
     safe('nexttrack', () => { if (typeof step === 'function') step(1); });
     safe('seekbackward', (d) => { const off = (d && d.seekOffset) || 15; audio.currentTime = Math.max(0, (audio.currentTime || 0) - off); });
@@ -2404,6 +2408,87 @@ window.addEventListener('popstate', () => { if (imOpen) closeImmersive(true); })
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
   setTimeout(mount, 600);
+})();
+
+/* ---------- 2026-12-31 PC 锁屏/切后台后自动续播 ---------- */
+(function () {
+  window.__kyWantPlay = false;
+  let hidAt = Date.now();
+  let lastTry = 0;
+  audio.addEventListener('play', () => { window.__kyWantPlay = true; });
+  audio.addEventListener('ended', () => { window.__kyWantPlay = false; });
+  audio.addEventListener('pause', () => {
+    // 页面可见时的手动暂停才算“不想听了”；锁屏/后台导致的暂停保留续播意愿
+    if (document.visibilityState === 'visible') window.__kyWantPlay = false;
+    // 之前压着的版本刷新，此刻补上（延迟 1.5s 确认不是换集瞬间的假暂停）
+    if (window.__kyVerPending) {
+      const b = window.__kyVerPending; window.__kyVerPending = null;
+      setTimeout(() => {
+        if (!audio.paused || audio.ended) return;
+        try { saveState(true); } catch (e) {}
+        location.reload();
+      }, 1500);
+    }
+  });
+  function logResume(kind, extra) {
+    try { reportDiag(kind, Object.assign({ cur: Math.round(audio.currentTime || 0), ready: audio.readyState,
+      actx: actx ? actx.state : 'none', hiddenFor: Math.round((Date.now() - hidAt) / 1000) }, extra || {})); } catch (e) {}
+  }
+  function resumeIfNeeded(tag) {
+    try {
+      if (actx && actx.state === 'suspended') actx.resume().catch(() => {});
+      if (!window.__kyWantPlay) return;
+      if (!audio.paused || audio.ended || !nowTrack) return;
+      if (Date.now() - lastTry < 3000) return;
+      lastTry = Date.now();
+      playAudio();
+      if (audio.paused) {
+        logResume('lock-resume-blocked', { tag: tag });
+        try { toast('回到前台 · 点播放键即可继续（浏览器拦了自动续播）'); } catch (e) {}
+      } else {
+        logResume('lock-resume', { tag: tag });
+      }
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    const st = document.visibilityState;
+    if (st === 'hidden') hidAt = Date.now();
+    try {
+      reportDiag('lifecycle', { st: st, paused: audio.paused, cur: Math.round(audio.currentTime || 0),
+        ready: audio.readyState, actx: actx ? actx.state : 'none', want: window.__kyWantPlay,
+        hiddenFor: st === 'visible' ? Math.round((Date.now() - hidAt) / 1000) : 0 });
+    } catch (e) {}
+    if (st === 'visible') setTimeout(() => resumeIfNeeded('visible'), 600);
+  });
+  // 兜底：后台定时器被节流时，回到前台若仍暂停且有意愿，再试一次
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (!window.__kyWantPlay || !audio.paused || audio.ended || !nowTrack) return;
+    resumeIfNeeded('tick');
+  }, 20000);
+})();
+
+/* ---------- 2026-12-31 版本号改为运行时读取，别再写死在 HTML 里 ---------- */
+(function () {
+  function paint(v) {
+    if (!v) return;
+    const txt = '开元听书 ' + v + ' · 三配色';
+    ['#ver-text', '#ver-foot'].forEach((sel) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = txt;
+    });
+  }
+  async function run() {
+    for (let i = 0; i < 5; i++) {
+      try {
+        const d = await api('/api/ver');
+        const v = d && d.data && d.data.version;
+        if (v) { paint(v); return; }
+      } catch (e) {}
+      await new Promise((r) => setTimeout(r, 1200));
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 
 </script>

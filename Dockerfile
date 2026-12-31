@@ -1,11 +1,15 @@
-FROM node:22-alpine
-# ffprobe：标签解析用（真实时长 / 标题 / 作者 / 专辑 / 音轨号）
-RUN apk add --no-cache ffmpeg tzdata
-ENV TZ=Asia/Shanghai
-WORKDIR /app
-COPY package.json ./
-COPY src ./src
-COPY web ./web
-ENV DATA_DIR=/app/data PORT=10530
-EXPOSE 10530
-CMD ["node", "src/server.mjs"]
+# syntax=docker/dockerfile:1
+# 多阶段构建：纯静态 Go 二进制，最终镜像 FROM scratch，无 Node/ffmpeg 依赖
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS TARGETARCH
+ARG APPVER=dev
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+  -ldflags "-s -w -X main.AppVersion=$APPVER -X main.BuildID=$APPVER" \
+  -o /kaiyuan-tingshu .
+
+FROM scratch
+LABEL org.opencontainers.image.title="kaiyuan-tingshu"
+COPY --from=build /kaiyuan-tingshu /kaiyuan-tingshu
+ENTRYPOINT ["/kaiyuan-tingshu"]
