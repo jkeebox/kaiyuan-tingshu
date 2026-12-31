@@ -1,6 +1,6 @@
 {
-  "name": "kaiyuan-music",
-  "version": "1.1.3",
+  "name": "kaiyuan-tingshu",
+  "version": "1.1.4",
   "private": true,
   "type": "module",
   "description": "开元听书：多库 / 增量扫描 / 标签解析 / 失效软标记 / Web 播放",

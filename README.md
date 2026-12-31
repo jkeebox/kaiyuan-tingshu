@@ -13,7 +13,7 @@ docker run -d --name kaiyuan-tingshu \
   -v /vol1/1000/AudioBook:/media/audiobook \
   -v kaiyuan-tingshu-data:/app/data \
   -e TZ=Asia/Shanghai \
-  ghcr.io/jkeebox/kaiyuan-tingshu:1.1.3
+  ghcr.io/jkeebox/kaiyuan-tingshu:1.1.4
 ```
 
 打开 `http://<你的NAS或服务器IP>:10800` 即可。首次启动会自动建库「有声书」，把音频文件丢进宿主机的 `/vol1/1000/AudioBook`，点「增量扫描」就出现在剧集目录里。
@@ -25,7 +25,7 @@ docker run -d --name kaiyuan-tingshu \
 ```yaml
 services:
   kaiyuan-tingshu:
-    image: ghcr.io/jkeebox/kaiyuan-tingshu:1.1.3
+    image: ghcr.io/jkeebox/kaiyuan-tingshu:1.1.4
     container_name: kaiyuan-tingshu
     restart: unless-stopped
     ports:
@@ -74,6 +74,16 @@ docker build -t kaiyuan-tingshu:local .
 - 界面是单文件 `web/index.html`，无构建步骤、无 CDN 依赖，离线可用。
 
 ## 更新记录
+
+### v1.1.4（2026-12-31）
+
+- **列表跟随正在播放的集数**：播到第 259 集不会再停在第 1 集的页面，列表自动翻到当前集并高亮；列表与播放脱节时右下角出现「回到正在播放」，一点回到当前集。
+- **误触切集可撤销**：切到别的集后 10 秒内提示「已切到第 N 集（x:xx 处可回）· 回到第 M 集」，点了原集原进度接上。
+- **每集进度本机记忆**：手动切集、刷新页面、换入口都能接着上一处往下听。
+- **选集「跳转」不再像没反应**：点击即收起抽屉并提示「正在跳转到第 N 集…」，按钮置灰防连点，请求 15 秒超时后明确提示失败。
+- **集数输入框按库总集数封顶**：输入 9999 自动落到 499 并提示「本库最多 499 集」，越界不再被拒。
+- **弱网/WebView 播不出声兜底**：响度增益建不起音频图时自动改直通播放，并带卡播看门狗（进度 16 秒不动先尝试恢复，仍不动则回直通）。
+- **升级沿用旧库**：数据库文件名改为 `kaiyuan-tingshu.db`，升级安装自动迁移旧库（`kaiyuan-music.db` / `music-next.db`），播放进度与曲目 ID 不丢。
 
 ### v1.1.3（2026-12-31）
 
