@@ -20,6 +20,8 @@ docker run -d --name kaiyuan-tingshu \
 
 支持格式：mp3 / flac / ogg / m4a / wav / opus / aac / ape / wma（容器内已装 ffmpeg，用于读取时长与内嵌标签）。
 
+> 镜像分架构：`ghcr.io/jkeebox/kaiyuan-tingshu:1.1.4` 为 amd64（Intel/AMD NAS、普通服务器），`ghcr.io/jkeebox/kaiyuan-tingshu:1.1.4-arm64` 为 arm64（ARM 架构 NAS、Apple 芯片、树莓派类设备）。飞牛商店包同样分 x86 与 ARM 两个安装包，版本号同为 1.1.4。
+
 ## docker compose
 
 ```yaml
